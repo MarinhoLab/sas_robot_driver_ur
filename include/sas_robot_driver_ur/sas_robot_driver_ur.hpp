@@ -22,8 +22,15 @@
 #   Author: Murilo M. Marinho, email: murilomarinho@ieee.org
 #   Based on sas_robot_driver_denso.h
 #
+# ################################################################
+# Contributors:
+#
+#   1. Erwin Lopez (erwin.lopez@manchester.ac.uk)
+#      Added functionality to control tool gpio
+#
 # ################################################################*/
 
+#include <array>
 #include <memory>
 #include <thread>
 
@@ -57,6 +64,10 @@ struct RobotDriverURConfiguration
     // control program is not started, so the teach pendant keeps full control
     // (e.g. free-drive) while the driver reads joint states.
     bool monitoring_mode = false;
+
+    // When true, the tool (wrist) digital outputs 0 and 1 can be commanded with set_tool_gpio().
+    // Not allowed together with monitoring_mode, which sends no commands to the robot.
+    bool tool_gpio_enable = false;
 };
 
 class RobotDriverUR : public RobotDriver
@@ -102,6 +113,25 @@ public:
      * @return Vector3d [Mx, My, Mz], given in the robot's base frame.
      */
     Eigen::VectorXd get_tcp_torque();
+
+    /**
+     * @brief Get the last commanded tool digital output values.
+     * @note This is the value most recently passed to set_tool_gpio(), not a read-back from the robot.
+     * @return std::array<bool, 2> with the commanded value of tool digital outputs 0 and 1.
+     * @throws std::runtime_error if tool_gpio_enable is false.
+     */
+    std::array<bool, 2> get_tool_gpio() const;
+
+    /**
+     * @brief Command the tool digital outputs over RTDE.
+     * @note Must be called after initialize() and is meant to be called once per control loop iteration,
+     * e.g. from the control loop callback. Only pins whose value changed are written, and at most one pin
+     * per call, so a change to both pins takes two calls to reach the robot.
+     * @param tool_gpio std::array<bool, 2> with the desired value of tool digital outputs 0 and 1.
+     * @throws std::runtime_error if tool_gpio_enable is false, if called before initialize(), or if the
+     * RTDE input recipe does not contain the tool digital output fields.
+     */
+    void set_tool_gpio(const std::array<bool, 2>& tool_gpio);
 
     void connect() override;
     void disconnect() override;

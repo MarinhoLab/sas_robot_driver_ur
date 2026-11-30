@@ -13,6 +13,7 @@ find_package(sas_core REQUIRED)
 find_package(sas_common REQUIRED)
 find_package(sas_robot_driver REQUIRED)
 find_package(sas_force_sensor REQUIRED)
+find_package(std_msgs REQUIRED)
 
 # The vendored Universal_Robots_Client_Library generates this header from
 # its own (never configured) CMakeLists; we compile its sources directly
@@ -160,6 +161,7 @@ ament_target_dependencies(${RCLCPP_LOCAL_BINARY_NAME}
     sas_core
     sas_robot_driver
     sas_force_sensor
+    std_msgs
 
 )
 
