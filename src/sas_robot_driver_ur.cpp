@@ -24,11 +24,15 @@
 # ################################################################*/
 
 #include "sas_robot_driver_ur/sas_robot_driver_ur.hpp"
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <thread>
+#include <vector>
 
+#include <ur_client_library/exceptions.h>
 #include <ur_client_library/ur/dashboard_client.h>
 #include <ur_client_library/ur/ur_driver.h>
 
@@ -51,6 +55,21 @@ std::string robot_mode_name(const std::string& robot_mode)
     if (robot_mode.rfind(prefix, 0) == 0)
         return robot_mode.substr(prefix.size());
     return robot_mode;
+}
+
+// Only PolyScope 5.23.0 and later provide joint torques estimated by the controller.
+// The joint torques are optional, so the driver also runs on robots without it.
+const std::string JOINT_TORQUE_RTDE_OUTPUT = "actual_current_as_torque";
+
+bool contains(const std::vector<std::string>& names, const std::string& name)
+{
+    return std::find(names.begin(), names.end(), name) != names.end();
+}
+
+void remove_from_recipe(std::vector<std::string>& recipe, const std::string& output_name)
+{
+    const auto first_removed = std::remove(recipe.begin(), recipe.end(), output_name);
+    recipe.erase(first_removed, recipe.end());
 }
 }  // namespace
 
@@ -225,14 +244,29 @@ void RobotDriverUR::initialize()
     urcl::UrDriverConfiguration ur_driver_config;
     ur_driver_config.robot_ip = configuration_.ip;
     ur_driver_config.script_file = configuration_.script_file;
-    ur_driver_config.output_recipe_file = configuration_.output_recipe;
+    // Read as a list, so an output the robot does not provide can be removed before retrying.
+    ur_driver_config.output_recipe = urcl::rtde_interface::RTDEClient::readRecipe(configuration_.output_recipe);
     ur_driver_config.input_recipe_file = configuration_.input_recipe;
     ur_driver_config.handle_program_state = &handleRobotProgramState;
     ur_driver_config.headless_mode = HEADLESS;
     ur_driver_config.tool_comm_setup = std::move(tool_comm_setup);
     ur_driver_config.calibration_checksum = configuration_.calibration_checksum;
 
-    impl_->ur_driver_ = std::make_shared<urcl::UrDriver>(ur_driver_config);
+    try
+    {
+        impl_->ur_driver_ = std::make_shared<urcl::UrDriver>(ur_driver_config);
+    }
+    catch (const urcl::RTDEInvalidKeyException& e)
+    {
+        // Any other unavailable output is a recipe error, so it is not handled here.
+        if (!contains(e.invalid_keys, JOINT_TORQUE_RTDE_OUTPUT))
+            throw;
+
+        std::cout << "The robot does not provide '" << JOINT_TORQUE_RTDE_OUTPUT
+                  << "' (needs PolyScope 5.23.0 or later). Continuing without joint torques." << std::endl;
+        remove_from_recipe(ur_driver_config.output_recipe, JOINT_TORQUE_RTDE_OUTPUT);
+        impl_->ur_driver_ = std::make_shared<urcl::UrDriver>(ur_driver_config);
+    }
 
     fri_thread_ = std::thread(communication_thread_loop, impl_->ur_driver_, impl_->ur_joint_information_manager_,
                               shutdown_signaler_);
