@@ -68,6 +68,13 @@ private:
     //Implementation details that depend on FRI source files.
     class Impl;
     std::unique_ptr<Impl> impl_;
+    
+    /**
+     * @brief Block until the external control program has connected to the reverse interface, which
+     * joint commands are sent over. Returns early if a shutdown is requested.
+     * @throws std::runtime_error if the program does not connect within 10 s.
+     */
+    void wait_for_reverse_interface_connection();
 
 public:
     RobotDriverUR(const RobotDriverUR&) = delete;
