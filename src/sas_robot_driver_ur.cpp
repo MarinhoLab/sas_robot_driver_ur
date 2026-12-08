@@ -21,12 +21,19 @@
 #   Author: Murilo M. Marinho, email: murilomarinho@ieee.org
 #   Based on sas_robot_driver_kuka.cpp
 #
+# ################################################################
+# Contributors:
+#
+#   1. Erwin Lopez (erwin.lopez@manchester.ac.uk)
+#      Added functionality to control tool gpio
+#
 # ################################################################*/
 
 #include "sas_robot_driver_ur/sas_robot_driver_ur.hpp"
 #include <chrono>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <thread>
 
 #include <ur_client_library/ur/dashboard_client.h>
@@ -61,6 +68,11 @@ public:
     std::unique_ptr<urcl::DashboardClient> dashboard_client_;
     std::shared_ptr<sas::URJointInformationManager> ur_joint_information_manager_;
 
+    // Tool digital outputs: last commanded value, and value last written to RTDE per pin.
+    std::array<bool, 2> tool_gpio_commanded_{};
+    std::array<bool, 2> tool_gpio_sent_{};
+    std::array<bool, 2> tool_gpio_sent_valid_{};
+
     Impl() {
 
     };
@@ -70,6 +82,10 @@ RobotDriverUR::RobotDriverUR(const RobotDriverURConfiguration& configuration,
                              const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler)
     : RobotDriver(shutdown_signaler), configuration_(configuration)
 {
+    if (configuration_.tool_gpio_enable && configuration_.monitoring_mode)
+        throw std::runtime_error(
+            "RobotDriverUR::tool_gpio_enable cannot be used with monitoring_mode, which sends no commands to the robot.");
+
     impl_ = std::make_unique<RobotDriverUR::Impl>();
     impl_->dashboard_client_ = std::make_unique<urcl::DashboardClient>(configuration_.ip);
     impl_->ur_joint_information_manager_ = std::make_shared<sas::URJointInformationManager>();
@@ -77,6 +93,43 @@ RobotDriverUR::RobotDriverUR(const RobotDriverURConfiguration& configuration,
 }
 
 RobotDriverUR::~RobotDriverUR() {}
+
+std::array<bool, 2> RobotDriverUR::get_tool_gpio() const
+{
+    if (!configuration_.tool_gpio_enable)
+        throw std::runtime_error("RobotDriverUR::get_tool_gpio::Tool GPIO is not enabled. Set tool_gpio_enable to true.");
+    return impl_->tool_gpio_commanded_;
+}
+
+void RobotDriverUR::set_tool_gpio(const std::array<bool, 2>& tool_gpio)
+{
+    if (!configuration_.tool_gpio_enable)
+        throw std::runtime_error("RobotDriverUR::set_tool_gpio::Tool GPIO is not enabled. Set tool_gpio_enable to true.");
+    if (!impl_->ur_driver_)
+        throw std::runtime_error("RobotDriverUR::set_tool_gpio::Called before initialize().");
+
+    impl_->tool_gpio_commanded_ = tool_gpio;
+
+    // Since ur_client_library 2.8.0, RTDEWriter keeps a single pending input package and a later send*() call
+    // can overwrite one that has not been transmitted yet. Two sendToolDigitalOutput() calls in a row could
+    // therefore drop the first pin. To avoid that, at most one changed pin is written per call. This method is
+    // called once per control loop iteration, so a second changed pin is written on the next iteration.
+    for (std::size_t pin = 0; pin < tool_gpio.size(); ++pin)
+    {
+        if (impl_->tool_gpio_sent_valid_[pin] && impl_->tool_gpio_sent_[pin] == tool_gpio[pin])
+            continue;
+
+        if (!impl_->ur_driver_->getRTDEWriter().sendToolDigitalOutput(static_cast<uint8_t>(pin), tool_gpio[pin]))
+            throw std::runtime_error("RobotDriverUR::set_tool_gpio::Could not send tool digital output " +
+                                     std::to_string(pin) +
+                                     ". Does the RTDE input recipe include 'tool_digital_output_mask' and "
+                                     "'tool_digital_output'?");
+
+        impl_->tool_gpio_sent_[pin] = tool_gpio[pin];
+        impl_->tool_gpio_sent_valid_[pin] = true;
+        break;
+    }
+}
 
 Eigen::VectorXd RobotDriverUR::get_joint_positions()
 {

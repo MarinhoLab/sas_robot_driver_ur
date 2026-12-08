@@ -21,8 +21,17 @@
 #   Author: Murilo M. Marinho, email: murilomarinho@ieee.org
 #   Based on sas_robot_driver_kuka
 #
+# ################################################################
+# Contributors:
+#
+#   1. Erwin Lopez (erwin.lopez@manchester.ac.uk)
+#      Added functionality to control tool gpio
+#
 # ################################################################*/
+#include <array>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/byte_multi_array.hpp>
 #include <sas_robot_driver/sas_robot_driver_ros.hpp>
 #include <sas_common/sas_common.hpp>
 #include <sas_core/eigen3_std_conversions.hpp>
@@ -75,6 +84,7 @@ int main(int argc, char** argv)
         sas::get_ros_optional_parameter(node, "turn_robot_off_on_disconnect",
                                         configuration.turn_robot_off_on_disconnect, true);
         sas::get_ros_optional_parameter(node, "monitoring_mode", configuration.monitoring_mode, false);
+        sas::get_ros_optional_parameter(node, "tool_gpio_enable", configuration.tool_gpio_enable, false);
 
         //std::vector<double> joint_limits_min{-360.0, -360.0, -360.0, -360.0, -360.0, -720.0};
         //std::vector<double> joint_limits_max{360.0, 360.0, 360.0, 360.0, 360.0, 720.0};
@@ -100,16 +110,44 @@ int main(int argc, char** argv)
         RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating ForceSensorServer.");
         sas::ForceSensorServer force_sensor_server(node, robot_driver_ros_configuration.robot_driver_provider_prefix);
 
+        // Tool GPIO: the latest command received on <prefix>/set/tool_gpio, if any. The subscription callback is
+        // processed by rclcpp::spin_some() inside RobotDriverROS::control_loop(), in the same thread as the control
+        // loop callback below, so no locking is needed.
+        std::optional<std::array<bool, 2>> target_tool_gpio;
+        rclcpp::Subscription<std_msgs::msg::ByteMultiArray>::SharedPtr subscriber_tool_gpio;
+        if (configuration.tool_gpio_enable)
+        {
+            const std::string tool_gpio_topic =
+                robot_driver_ros_configuration.robot_driver_provider_prefix + "/set/tool_gpio";
+            RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Tool GPIO enabled on " << tool_gpio_topic << ".");
+            subscriber_tool_gpio = node->create_subscription<std_msgs::msg::ByteMultiArray>(
+                tool_gpio_topic, 1,
+                [logger = node->get_logger(), tool_gpio_topic,
+                 &target_tool_gpio](const std_msgs::msg::ByteMultiArray& msg)
+                {
+                    if (msg.data.size() != 2)
+                    {
+                        RCLCPP_WARN_STREAM(logger, "::Ignoring " << tool_gpio_topic << " message with "
+                                                                  << msg.data.size() << " elements. Expected 2.");
+                        return;
+                    }
+                    target_tool_gpio = std::array<bool, 2>{msg.data[0] != 0, msg.data[1] != 0};
+                });
+        }
+
         // Reads the TCP force/torque already collected by RobotDriverUR and publishes it through the
-        // ForceSensorServer. This callback is compatible with RobotDriver::set_control_loop_callback(),
-        // i.e. it takes no arguments and returns void, so RobotDriverROS::control_loop() will call it
-        // once per control loop iteration.
+        // ForceSensorServer and, if tool GPIO is enabled and a command was received, writes the tool digital
+        // outputs. This callback is compatible with RobotDriver::set_control_loop_callback(), i.e. it takes no
+        // arguments and returns void, so RobotDriverROS::control_loop() will call it once per control loop iteration.
         robot_driver_ur->set_control_loop_callback(
-            [robot_driver_ur, &force_sensor_server]()
+            [robot_driver_ur, &force_sensor_server, &target_tool_gpio]()
             {
                 const DQ force(robot_driver_ur->get_tcp_force());
                 const DQ torque(robot_driver_ur->get_tcp_torque());
                 force_sensor_server.send_force_torque(force, torque);
+
+                if (target_tool_gpio)
+                    robot_driver_ur->set_tool_gpio(*target_tool_gpio);
             });
 
         RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating RobotDriverROS.");
