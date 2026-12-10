@@ -103,6 +103,17 @@ public:
      */
     Eigen::VectorXd get_tcp_torque();
 
+    /**
+     * @brief Zero the e-Series embedded force/torque estimate (URScript zero_ftsensor()).
+     *
+     * Sent through the external control program's script command interface, so the
+     * driver must be initialized and not in monitoring mode (the pendant owns the
+     * robot then). The current reading becomes the new zero: call it only while the
+     * tool is at rest and clear of contact.
+     * @return true if the command was sent, false otherwise (reason printed).
+     */
+    bool zero_ft_sensor();
+
     void connect() override;
     void disconnect() override;
 

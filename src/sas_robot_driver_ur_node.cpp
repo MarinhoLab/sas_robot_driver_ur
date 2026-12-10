@@ -112,6 +112,11 @@ int main(int argc, char** argv)
                 force_sensor_server.send_force_torque(force, torque);
             });
 
+        // Zero requests from any sas::ForceSensorClient (send_zero_signal()) zero the
+        // embedded estimate on the robot (URScript zero_ftsensor()). Called from the
+        // thread spinning the node, i.e. the control loop below.
+        force_sensor_server.set_zero_callback([robot_driver_ur]() { robot_driver_ur->zero_ft_sensor(); });
+
         RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating RobotDriverROS.");
         sas::RobotDriverROS robot_driver_ros(node, robot_driver_ur, robot_driver_ros_configuration, shutdown_signaler);
         robot_driver_ros.control_loop();

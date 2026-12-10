@@ -14,7 +14,7 @@
 |---|---|
 | **Executable** | `sas_robot_driver_ur_node` |
 | **ROS node name** | `sas_robot_driver_ur` |
-| **Description** | Main driver node for the UR robot. Reads all parameters, instantiates `RobotDriverUR` (FRI/RTDE interface to the robot), `ForceSensorServer` (publishes TCP force/torque), and `RobotDriverROS` (runs the control loop). |
+| **Description** | Main driver node for the UR robot. Reads all parameters, instantiates `RobotDriverUR` (FRI/RTDE interface to the robot), `ForceSensorServer` (publishes TCP force/torque on `<name>/get/wrench`, base frame; a `sas::ForceSensorClient::send_zero_signal()` on `<name>/set/zero_signal` zeroes the e-Series embedded estimate with URScript `zero_ftsensor()` - send it only with the tool at rest, never in `monitoring_mode`), and `RobotDriverROS` (runs the control loop). |
 
 #### Parameters
 

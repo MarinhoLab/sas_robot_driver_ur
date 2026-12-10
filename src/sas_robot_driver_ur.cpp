@@ -131,6 +131,24 @@ Eigen::VectorXd RobotDriverUR::get_tcp_torque()
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
+bool RobotDriverUR::zero_ft_sensor()
+{
+    if (configuration_.monitoring_mode)
+    {
+        std::cout << "zero_ft_sensor: refused in monitoring mode (no external control program)." << std::endl;
+        return false;
+    }
+    if (!impl_->ur_driver_)
+    {
+        std::cout << "zero_ft_sensor: refused, the driver is not initialized." << std::endl;
+        return false;
+    }
+    const bool sent = impl_->ur_driver_->zeroFTSensor();
+    std::cout << (sent ? "zero_ft_sensor: zero_ftsensor() sent." : "zero_ft_sensor: zero_ftsensor() was NOT sent.")
+              << std::endl;
+    return sent;
+}
+
 void RobotDriverUR::connect()
 {
     if (configuration_.monitoring_mode)
