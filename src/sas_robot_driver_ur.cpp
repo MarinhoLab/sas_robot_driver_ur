@@ -263,6 +263,36 @@ void RobotDriverUR::initialize()
         std::cout << "Waiting for valid joint configuration..." << std::endl;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
+    
+    // If controlling the robot, we need to explicitly wait for the reverse interface.
+    // Joint data arrives over RTDE before joint commands can be sent since ur_client_library 2.8.0
+    if (!configuration_.monitoring_mode)
+        wait_for_reverse_interface_connection();
+
+}
+
+void RobotDriverUR::wait_for_reverse_interface_connection()
+{
+    const std::chrono::seconds connection_timeout(10);
+    const std::chrono::milliseconds poll_period(10);
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + connection_timeout;
+
+    std::cout << "Waiting for the robot program to connect to the reverse interface..." << std::endl;
+    while (!impl_->ur_driver_->isReverseInterfaceConnected())
+    {
+        if (shutdown_signaler_->should_shutdown())
+            return;
+
+        const bool is_past_deadline = std::chrono::steady_clock::now() > deadline;
+        if (is_past_deadline)
+            throw std::runtime_error("The robot program did not connect to the reverse interface within " +
+                                     std::to_string(connection_timeout.count()) +
+                                     " s (is the robot in remote control, and can it reach this computer on ports "
+                                     "50001, 50003 and 50004?)");
+
+        std::this_thread::sleep_for(poll_period);
+    }
+    std::cout << "Robot program connected to the reverse interface." << std::endl;
 }
 
 /**
