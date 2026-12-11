@@ -50,6 +50,15 @@ private:
     urcl::vector6d_t current_joint_torques_;
     std::mutex mutex_current_joint_torques_;
 
+    bool current_raw_ft_wrench_valid_{false};
+    urcl::vector6d_t current_raw_ft_wrench_;
+    std::mutex mutex_current_raw_ft_wrench_;
+
+    bool current_temperatures_valid_{false};
+    double current_tool_temperature_{0.0};
+    urcl::vector6d_t current_joint_temperatures_;
+    std::mutex mutex_current_temperatures_;
+
 public:
     void set_current_joint_positions(const urcl::vector6d_t& joint_positions);
     urcl::vector6d_t get_current_joint_positions();
@@ -66,6 +75,13 @@ public:
     void set_current_joint_torques(const urcl::vector6d_t& joint_torques);
     urcl::vector6d_t get_current_joint_torques();
 
+    void set_current_raw_ft_wrench(const urcl::vector6d_t& raw_ft_wrench);
+    urcl::vector6d_t get_current_raw_ft_wrench();
+
+    void set_current_temperatures(const double& tool_temperature, const urcl::vector6d_t& joint_temperatures);
+    double get_current_tool_temperature();
+    urcl::vector6d_t get_current_joint_temperatures();
+
     bool is_current_joint_position_valid() { return current_joint_position_valid_; }
 
     bool is_target_joint_position_valid() { return target_joint_position_valid_; }
@@ -75,5 +91,7 @@ public:
     bool is_current_tcp_force_valid() { return current_tcp_force_valid_; }
 
     bool is_current_joint_torque_valid() { return current_joint_torque_valid_; }
+    bool are_current_temperatures_valid() { return current_temperatures_valid_; }
+    bool is_current_raw_ft_wrench_valid() { return current_raw_ft_wrench_valid_; }
 };
 }  // namespace sas

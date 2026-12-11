@@ -110,6 +110,25 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                     ur_joint_information_manager->set_current_joint_torques(joint_torques);
                 }
 
+                // The flange F/T sensor's raw reading (RTDE ft_raw_wrench: [Fx, Fy, Fz, Mx, My, Mz],
+                // before the controller's payload compensation and zero). Optional, as the torques.
+                vector6d_t raw_ft_wrench;
+                if (data_pkg.getData("ft_raw_wrench", raw_ft_wrench))
+                {
+                    ur_joint_information_manager->set_current_raw_ft_wrench(raw_ft_wrench);
+                }
+
+                // Temperatures (degrees Celsius) of the tool flange, where the e-Series
+                // force/torque sensor sits, and of the six joints. Optional, as the torques:
+                // an output recipe without them leaves the temperatures invalid.
+                double tool_temperature;
+                vector6d_t joint_temperatures;
+                if (data_pkg.getData("tool_temperature", tool_temperature) &&
+                    data_pkg.getData("joint_temperatures", joint_temperatures))
+                {
+                    ur_joint_information_manager->set_current_temperatures(tool_temperature, joint_temperatures);
+                }
+
                 // Murilo: We should be sure that valid joint positions are available in the buffer.
                 if (ur_joint_information_manager->is_target_joint_position_valid())
                 {

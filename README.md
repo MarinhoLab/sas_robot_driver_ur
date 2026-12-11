@@ -22,7 +22,7 @@
 |---|---|---|---|---|
 | `ip` | string | **Mandatory** | none — must be provided | IP address of the UR robot controller (FRI/RTDE) |
 | `script_file` | string | **Mandatory** | none — must be provided | Path to the URScript external-control program uploaded to the robot (e.g. `external_control.urscript`) |
-| `output_recipe` | string | **Mandatory** | none — must be provided | RTDE output recipe (e.g. `rtde_output_recipe.txt`) |
+| `output_recipe` | string | **Mandatory** | none — must be provided | RTDE output recipe (e.g. `rtde_output_recipe.txt`, the vendor's; `rtde_output_recipe_5_21.txt` adds the temperatures and the raw F/T wrench, see below) |
 | `input_recipe` | string | **Mandatory** | none — must be provided | RTDE input recipe (e.g. `rtde_input_recipe.txt`) |
 | `calibration_checksum` | string | **Mandatory** | none — must be provided | Calibration checksum for the RTDE handshake; must match the robot's (e.g. `calib_12788084448423163542`) |
 | `joint_limits_min` | array of 6 doubles (degrees) | **Mandatory** | none — must be provided | Minimum joint limits; converted from deg → rad internally |
@@ -35,4 +35,27 @@
 **How mandatory/optional is determined in code:**
 - **Mandatory** params are read with `sas::get_ros_parameter(...)` — if missing, the node throws and fails to start.
 - **Optional** params are read with `sas::get_ros_optional_parameter(..., <default>)` — they carry in-code defaults.
+
+#### RTDE output recipes
+
+Both are installed in `share/sas_robot_driver_ur/`:
+
+| file | for |
+|---|---|
+| `rtde_output_recipe.txt` | a verbatim copy of the vendor's (`Universal_Robots_Client_Library/examples/resources/rtde_output_recipe.txt`; the submodule is not deployed with the package, and CMake warns if the two differ) |
+| `rtde_output_recipe_5_21.txt` | the vendor's fields plus `joint_temperatures` and `ft_raw_wrench`, tested against URControl 5.21 (the suffix is the version it was tested on: a controller refuses a recipe with any field it does not know) |
+
+`actual_current_as_torque`, `ft_raw_wrench`, `tool_temperature` and `joint_temperatures` are
+optional to the driver: a recipe without them leaves the matching readings unavailable
+(and unpublished) instead of stopping the driver. The vendor's recipe has no
+`actual_current_as_torque`, so the joint torques are published only with a recipe that adds
+it (URControl 5.21 rejects it).
+
+#### Published by the node besides the robot driver interface
+
+| topics (`<name>` = the node's prefix) | read with | content |
+|---|---|---|
+| `<name>/get/wrench`, `<name>/set/zero_signal` | `sas::ForceSensorClient(node, "<name>")` | TCP force/torque estimated by the controller (RTDE `actual_TCP_force`, base frame), zeroable |
+| `<name>/raw/get/wrench` | `sas::ForceSensorClient(node, "<name>/raw")` | the flange F/T sensor's raw reading (RTDE `ft_raw_wrench`), before the controller's payload compensation and zero; not zeroable |
+| `<name>/get/tool_temperature`, `<name>/get/joint_temperatures` | `sas::URTemperatureClient(node, "<name>")`, C++ and Python (`from sas_robot_driver_ur import URTemperatureClient`) | the tool flange's temperature (where the e-Series F/T sensor sits) and the six joints', degrees Celsius, 10 Hz |
 

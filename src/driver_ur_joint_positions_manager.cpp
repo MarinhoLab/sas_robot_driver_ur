@@ -88,3 +88,39 @@ urcl::vector6d_t sas::URJointInformationManager::get_current_joint_torques()
     std::scoped_lock lock(mutex_current_joint_torques_);
     return current_joint_torques_;
 }
+
+void sas::URJointInformationManager::set_current_temperatures(const double& tool_temperature,
+                                                              const urcl::vector6d_t& joint_temperatures)
+{
+    std::scoped_lock lock(mutex_current_temperatures_);
+    if (!are_current_temperatures_valid())
+        current_temperatures_valid_ = true;
+    current_tool_temperature_ = tool_temperature;
+    current_joint_temperatures_ = joint_temperatures;
+}
+
+double sas::URJointInformationManager::get_current_tool_temperature()
+{
+    std::scoped_lock lock(mutex_current_temperatures_);
+    return current_tool_temperature_;
+}
+
+urcl::vector6d_t sas::URJointInformationManager::get_current_joint_temperatures()
+{
+    std::scoped_lock lock(mutex_current_temperatures_);
+    return current_joint_temperatures_;
+}
+
+void sas::URJointInformationManager::set_current_raw_ft_wrench(const urcl::vector6d_t& raw_ft_wrench)
+{
+    std::scoped_lock lock(mutex_current_raw_ft_wrench_);
+    if (!is_current_raw_ft_wrench_valid())
+        current_raw_ft_wrench_valid_ = true;
+    current_raw_ft_wrench_ = raw_ft_wrench;
+}
+
+urcl::vector6d_t sas::URJointInformationManager::get_current_raw_ft_wrench()
+{
+    std::scoped_lock lock(mutex_current_raw_ft_wrench_);
+    return current_raw_ft_wrench_;
+}

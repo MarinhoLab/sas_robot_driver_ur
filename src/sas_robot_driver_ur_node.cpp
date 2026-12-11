@@ -28,6 +28,8 @@
 #include <sas_core/eigen3_std_conversions.hpp>
 #include <sas_robot_driver_ur/sas_robot_driver_ur.hpp>
 #include <sas_force_sensor/sas_force_sensor_server.hpp>
+#include <sas_robot_driver_ur/sas_ur_temperature_server.hpp>
+#include <chrono>
 #include <dqrobotics/utils/DQ_Math.h>
 
 using namespace DQ_robotics;
@@ -104,12 +106,42 @@ int main(int argc, char** argv)
         // ForceSensorServer. This callback is compatible with RobotDriver::set_control_loop_callback(),
         // i.e. it takes no arguments and returns void, so RobotDriverROS::control_loop() will call it
         // once per control loop iteration.
+        // The flange F/T sensor's raw reading (RTDE ft_raw_wrench, before the controller's
+        // payload compensation and zero), on a second ForceSensorServer at <prefix>/raw:
+        // read it with sas::ForceSensorClient(node, "<prefix>/raw"). It accepts no zero signal.
+        RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating the raw ForceSensorServer.");
+        sas::ForceSensorServer raw_force_sensor_server(
+            node, robot_driver_ros_configuration.robot_driver_provider_prefix + "/raw");
+
+        // The tool flange's and the joints' temperatures (RTDE tool_temperature and
+        // joint_temperatures), published at 10 Hz once the robot delivers them; read them
+        // with sas::URTemperatureClient.
+        RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating URTemperatureServer.");
+        sas::URTemperatureServer temperature_server(node, robot_driver_ros_configuration.robot_driver_provider_prefix);
+        auto last_temperature_publish = std::chrono::steady_clock::time_point{};
+
         robot_driver_ur->set_control_loop_callback(
-            [robot_driver_ur, &force_sensor_server]()
+            [robot_driver_ur, &force_sensor_server, &raw_force_sensor_server, &temperature_server,
+             &last_temperature_publish]()
             {
                 const DQ force(robot_driver_ur->get_tcp_force());
                 const DQ torque(robot_driver_ur->get_tcp_torque());
                 force_sensor_server.send_force_torque(force, torque);
+
+                if (robot_driver_ur->has_raw_ft_wrench())
+                {
+                    raw_force_sensor_server.send_force_torque(DQ(robot_driver_ur->get_raw_ft_force()),
+                                                              DQ(robot_driver_ur->get_raw_ft_torque()));
+                }
+
+                const auto now = std::chrono::steady_clock::now();
+                if (robot_driver_ur->has_temperatures() &&
+                    now - last_temperature_publish >= std::chrono::milliseconds(100))
+                {
+                    temperature_server.send_temperatures(robot_driver_ur->get_tool_temperature(),
+                                                         robot_driver_ur->get_joint_temperatures());
+                    last_temperature_publish = now;
+                }
             });
 
         // Zero requests from any sas::ForceSensorClient (send_zero_signal()) zero the

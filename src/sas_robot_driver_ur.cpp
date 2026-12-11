@@ -116,6 +116,52 @@ Eigen::VectorXd RobotDriverUR::get_joint_torques()
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
+bool RobotDriverUR::has_raw_ft_wrench() const
+{
+    return impl_->ur_joint_information_manager_->is_current_raw_ft_wrench_valid();
+}
+
+Eigen::VectorXd RobotDriverUR::get_raw_ft_force() const
+{
+    if (!has_raw_ft_wrench())
+        throw std::runtime_error("No raw F/T reading received yet. Is 'ft_raw_wrench' in the RTDE output recipe?");
+    auto std_array = impl_->ur_joint_information_manager_->get_current_raw_ft_wrench();
+    std::vector<double> std_vector(std_array.begin(), std_array.begin() + 3);
+    return sas::std_vector_double_to_vectorxd(std_vector);
+}
+
+Eigen::VectorXd RobotDriverUR::get_raw_ft_torque() const
+{
+    if (!has_raw_ft_wrench())
+        throw std::runtime_error("No raw F/T reading received yet. Is 'ft_raw_wrench' in the RTDE output recipe?");
+    auto std_array = impl_->ur_joint_information_manager_->get_current_raw_ft_wrench();
+    std::vector<double> std_vector(std_array.begin() + 3, std_array.end());
+    return sas::std_vector_double_to_vectorxd(std_vector);
+}
+
+bool RobotDriverUR::has_temperatures() const
+{
+    return impl_->ur_joint_information_manager_->are_current_temperatures_valid();
+}
+
+double RobotDriverUR::get_tool_temperature() const
+{
+    if (!has_temperatures())
+        throw std::runtime_error(
+            "No temperatures received yet. Are 'tool_temperature' and 'joint_temperatures' in the RTDE output recipe?");
+    return impl_->ur_joint_information_manager_->get_current_tool_temperature();
+}
+
+Eigen::VectorXd RobotDriverUR::get_joint_temperatures() const
+{
+    if (!has_temperatures())
+        throw std::runtime_error(
+            "No temperatures received yet. Are 'tool_temperature' and 'joint_temperatures' in the RTDE output recipe?");
+    auto std_array = impl_->ur_joint_information_manager_->get_current_joint_temperatures();
+    std::vector<double> std_vector(std_array.begin(), std_array.end());
+    return sas::std_vector_double_to_vectorxd(std_vector);
+}
+
 Eigen::VectorXd RobotDriverUR::get_tcp_force()
 {
     //The UR libraries use std::array and it's more efficient to keep conversion functions out of the realtime loop, hence, here.

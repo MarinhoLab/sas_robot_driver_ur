@@ -1,7 +1,6 @@
 timestamp
 actual_q
 actual_qd
-actual_current_as_torque
 speed_scaling
 target_speed_fraction
 runtime_state

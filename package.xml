@@ -14,6 +14,8 @@
   <depend>sas_common</depend>
   <depend>sas_robot_driver</depend>
   <depend>sas_force_sensor</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>eigen</depend>
   <!-- libzmq is required by the in-tree compiled
        src/ur/Universal_Robots_Client_Library. -->
@@ -28,6 +30,8 @@
        https://github.com/marinholab/docker_recipes). -->
 
   <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>python3-pytest</test_depend>
   <test_depend>ament_lint_common</test_depend>
 
   <export>
