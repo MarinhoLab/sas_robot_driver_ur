@@ -27,10 +27,14 @@
 
 #include "sas_robot_driver_ur/sas_ur_temperature_client.hpp"
 #include "sas_robot_driver_ur/sas_ur_temperature_server.hpp"
+#include "sas_robot_driver_ur/sas_ur_tool_gpio_client.hpp"
+#include "sas_robot_driver_ur/sas_ur_tool_gpio_server.hpp"
 
 namespace py = pybind11;
 using UTC = sas::URTemperatureClient;
 using UTS = sas::URTemperatureServer;
+using UGC = sas::URToolGPIOClient;
+using UGS = sas::URToolGPIOServer;
 
 PYBIND11_MODULE(_sas_robot_driver_ur, m)
 {
@@ -48,4 +52,17 @@ PYBIND11_MODULE(_sas_robot_driver_ur, m)
              py::arg("topic_prefix") = "GET_FROM_NODE")
         .def("send_temperatures", &UTS::send_temperatures, py::arg("tool_temperature"), py::arg("joint_temperatures"))
         .def("get_topic_prefix", &UTS::get_topic_prefix);
+
+    py::class_<UGC>(m, "URToolGPIOClient")
+        .def(py::init<const std::shared_ptr<rclcpp::Node>&, const std::string&>(), py::arg("node"),
+             py::arg("topic_prefix") = "GET_FROM_NODE")
+        .def("send_tool_gpio", &UGC::send_tool_gpio, py::arg("tool_gpio"))
+        .def("get_topic_prefix", &UGC::get_topic_prefix);
+
+    py::class_<UGS>(m, "URToolGPIOServer")
+        .def(py::init<const std::shared_ptr<rclcpp::Node>&, const std::string&>(), py::arg("node"),
+             py::arg("topic_prefix") = "GET_FROM_NODE")
+        .def("has_target_tool_gpio", &UGS::has_target_tool_gpio)
+        .def("get_target_tool_gpio", &UGS::get_target_tool_gpio)
+        .def("get_topic_prefix", &UGS::get_topic_prefix);
 }
