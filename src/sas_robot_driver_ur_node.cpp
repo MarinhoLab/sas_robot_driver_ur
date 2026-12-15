@@ -29,6 +29,7 @@
 #include <sas_robot_driver_ur/sas_robot_driver_ur.hpp>
 #include <sas_force_sensor/sas_force_sensor_server.hpp>
 #include <sas_robot_driver_ur/sas_ur_temperature_server.hpp>
+#include <sas_robot_driver_ur/sas_ur_tool_gpio_server.hpp>
 #include <chrono>
 #include <dqrobotics/utils/DQ_Math.h>
 
@@ -77,6 +78,7 @@ int main(int argc, char** argv)
         sas::get_ros_optional_parameter(node, "turn_robot_off_on_disconnect",
                                         configuration.turn_robot_off_on_disconnect, true);
         sas::get_ros_optional_parameter(node, "monitoring_mode", configuration.monitoring_mode, false);
+        sas::get_ros_optional_parameter(node, "tool_gpio_enable", configuration.tool_gpio_enable, false);
 
         //std::vector<double> joint_limits_min{-360.0, -360.0, -360.0, -360.0, -360.0, -720.0};
         //std::vector<double> joint_limits_max{360.0, 360.0, 360.0, 360.0, 360.0, 720.0};
@@ -120,9 +122,22 @@ int main(int argc, char** argv)
         sas::URTemperatureServer temperature_server(node, robot_driver_ros_configuration.robot_driver_provider_prefix);
         auto last_temperature_publish = std::chrono::steady_clock::time_point{};
 
+        // Tool (wrist) digital outputs 0 and 1: commanded by a sas::URToolGPIOClient on
+        // <prefix>/set/tool_gpio and forwarded to RobotDriverUR::set_tool_gpio() below. The
+        // subscription callback is processed by rclcpp::spin_some() inside
+        // RobotDriverROS::control_loop(), in the same thread as the control loop callback,
+        // so no extra locking is needed here.
+        std::unique_ptr<sas::URToolGPIOServer> tool_gpio_server;
+        if (configuration.tool_gpio_enable)
+        {
+            RCLCPP_INFO_STREAM_ONCE(node->get_logger(), "::Instantiating URToolGPIOServer.");
+            tool_gpio_server = std::make_unique<sas::URToolGPIOServer>(
+                node, robot_driver_ros_configuration.robot_driver_provider_prefix);
+        }
+
         robot_driver_ur->set_control_loop_callback(
             [robot_driver_ur, &force_sensor_server, &raw_force_sensor_server, &temperature_server,
-             &last_temperature_publish]()
+             &last_temperature_publish, &tool_gpio_server]()
             {
                 const DQ force(robot_driver_ur->get_tcp_force());
                 const DQ torque(robot_driver_ur->get_tcp_torque());
@@ -142,6 +157,9 @@ int main(int argc, char** argv)
                                                          robot_driver_ur->get_joint_temperatures());
                     last_temperature_publish = now;
                 }
+
+                if (tool_gpio_server && tool_gpio_server->has_target_tool_gpio())
+                    robot_driver_ur->set_tool_gpio(tool_gpio_server->get_target_tool_gpio());
             });
 
         // Zero requests from any sas::ForceSensorClient (send_zero_signal()) zero the

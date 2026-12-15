@@ -31,6 +31,7 @@
 | `turn_robot_off_on_connect` | bool | Optional | `true` | Whether to power the robot off when connecting |
 | `turn_robot_off_on_disconnect` | bool | Optional | `true` | Whether to power the robot off on disconnect |
 | `monitoring_mode` | bool | Optional | `false` | Feedback-only teaching mode: no dashboard commands at all (no program stop, no power on/off, no brake release) and the external control program is not started, so the teach pendant keeps full control (e.g. free-drive). Joint feedback keeps streaming from RTDE, which serves even in `POWER_OFF` |
+| `tool_gpio_enable` | bool | Optional | `false` | Instantiates a `sas::URToolGPIOServer` that receives tool digital output commands (see below) and forwards them to `RobotDriverUR::set_tool_gpio()` once per control loop iteration. Cannot be combined with `monitoring_mode` |
 
 **How mandatory/optional is determined in code:**
 - **Mandatory** params are read with `sas::get_ros_parameter(...)` — if missing, the node throws and fails to start.
@@ -58,4 +59,5 @@ it (URControl 5.21 rejects it).
 | `<name>/get/wrench`, `<name>/set/zero_signal` | `sas::ForceSensorClient(node, "<name>")` | TCP force/torque estimated by the controller (RTDE `actual_TCP_force`, base frame), zeroable |
 | `<name>/raw/get/wrench` | `sas::ForceSensorClient(node, "<name>/raw")` | the flange F/T sensor's raw reading (RTDE `ft_raw_wrench`), before the controller's payload compensation and zero; not zeroable |
 | `<name>/get/tool_temperature`, `<name>/get/joint_temperatures` | `sas::URTemperatureClient(node, "<name>")`, C++ and Python (`from sas_robot_driver_ur import URTemperatureClient`) | the tool flange's temperature (where the e-Series F/T sensor sits) and the six joints', degrees Celsius, 10 Hz |
+| `<name>/set/tool_gpio` (only if `tool_gpio_enable`) | `sas::URToolGPIOClient(node, "<name>")`, C++ and Python (`from sas_robot_driver_ur import URToolGPIOClient`) | commands tool (wrist) digital outputs 0 and 1 (`std_msgs/msg/ByteMultiArray`, 2 elements, 0 or 1), written over RTDE; only pins whose value changed are written, at most one per control loop iteration |
 

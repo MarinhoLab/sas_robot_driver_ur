@@ -16,4 +16,9 @@
 #    You should have received a copy of the GNU Lesser General Public License
 #    along with sas_robot_driver_ur.  If not, see <https://www.gnu.org/licenses/>.
 """
-from sas_robot_driver_ur._sas_robot_driver_ur import URTemperatureClient, URTemperatureServer
+from sas_robot_driver_ur._sas_robot_driver_ur import (
+    URTemperatureClient,
+    URTemperatureServer,
+    URToolGPIOClient,
+    URToolGPIOServer,
+)
