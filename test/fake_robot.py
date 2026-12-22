@@ -140,12 +140,12 @@ class FakeRobot:
             program += received
         self.program = program.decode()
         if self.runs_program:
-            self._run_program()
+            self._run_program(self.program)
 
-    def _run_program(self):
+    def _run_program(self, program):
         """Do what the program does: connect with the driver, and follow its commands."""
         connections = {}
-        for ip, port, name in re.findall(r'connect_socket_with_retry\("(.+?)", (\d+), "(\w+)"\)', self.program):
+        for ip, port, name in re.findall(r'connect_socket_with_retry\("(.+?)", (\d+), "(\w+)"\)', program):
             connections[name] = socket.create_connection((ip, int(port)))
             self._program_sockets.append(connections[name])
         self._start(self._follow_script_commands, connections["script_command_socket"])
