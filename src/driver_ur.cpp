@@ -96,10 +96,11 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                     throw std::runtime_error(error_msg);
                 }
 
-                // Store in the thread-safe object
-                ur_joint_information_manager->set_current_joint_positions(joint_positions);
+                // Store in the thread-safe object. The positions are the last ones, because the driver is ready as
+                // soon as it has them.
                 ur_joint_information_manager->set_current_joint_velocities(joint_velocities);
                 ur_joint_information_manager->set_current_tcp_force(tcp_force);
+                ur_joint_information_manager->set_current_joint_positions(joint_positions);
 
                 // Controller-estimated joint torques. Optional on purpose: robots whose firmware
                 // predates the field (or whose output recipe lacks it) never deliver it, and the

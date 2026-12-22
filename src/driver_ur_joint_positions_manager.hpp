@@ -23,6 +23,7 @@
 # ################################################################*/
 #pragma once
 #include <ur_client_library/types.h>
+#include <atomic>
 #include <mutex>
 
 namespace sas
@@ -30,33 +31,33 @@ namespace sas
 class URJointInformationManager
 {
 private:
-    bool current_joint_position_valid_{false};
-    urcl::vector6d_t current_joint_positions_;
+    std::atomic_bool current_joint_position_valid_{false};
+    urcl::vector6d_t current_joint_positions_{};
     std::mutex mutex_current_joint_positions_;
 
-    bool target_joint_position_valid_{false};
-    urcl::vector6d_t target_joint_positions_;
+    std::atomic_bool target_joint_position_valid_{false};
+    urcl::vector6d_t target_joint_positions_{};
     std::mutex mutex_target_joint_positions_;
 
-    bool current_joint_velocity_valid_{false};
-    urcl::vector6d_t current_joint_velocities_;
+    std::atomic_bool current_joint_velocity_valid_{false};
+    urcl::vector6d_t current_joint_velocities_{};
     std::mutex mutex_current_joint_velocities_;
 
-    bool current_tcp_force_valid_{false};
-    urcl::vector6d_t current_tcp_force_;
+    std::atomic_bool current_tcp_force_valid_{false};
+    urcl::vector6d_t current_tcp_force_{};
     std::mutex mutex_current_tcp_force_;
 
-    bool current_joint_torque_valid_{false};
-    urcl::vector6d_t current_joint_torques_;
+    std::atomic_bool current_joint_torque_valid_{false};
+    urcl::vector6d_t current_joint_torques_{};
     std::mutex mutex_current_joint_torques_;
 
-    bool current_raw_ft_wrench_valid_{false};
-    urcl::vector6d_t current_raw_ft_wrench_;
+    std::atomic_bool current_raw_ft_wrench_valid_{false};
+    urcl::vector6d_t current_raw_ft_wrench_{};
     std::mutex mutex_current_raw_ft_wrench_;
 
-    bool current_temperatures_valid_{false};
+    std::atomic_bool current_temperatures_valid_{false};
     double current_tool_temperature_{0.0};
-    urcl::vector6d_t current_joint_temperatures_;
+    urcl::vector6d_t current_joint_temperatures_{};
     std::mutex mutex_current_temperatures_;
 
 public:
