@@ -68,7 +68,7 @@ private:
     //Implementation details that depend on FRI source files.
     class Impl;
     std::unique_ptr<Impl> impl_;
-    
+
     /**
      * @brief Block until the external control program has connected to the reverse interface, which
      * joint commands are sent over. Returns early if a shutdown is requested.

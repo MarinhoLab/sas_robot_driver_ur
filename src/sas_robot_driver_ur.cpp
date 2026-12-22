@@ -309,12 +309,11 @@ void RobotDriverUR::initialize()
         std::cout << "Waiting for valid joint configuration..." << std::endl;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    
+
     // If controlling the robot, we need to explicitly wait for the reverse interface.
     // Joint data arrives over RTDE before joint commands can be sent since ur_client_library 2.8.0
     if (!configuration_.monitoring_mode)
         wait_for_reverse_interface_connection();
-
 }
 
 void RobotDriverUR::wait_for_reverse_interface_connection()
