@@ -283,6 +283,7 @@ install(DIRECTORY
 # Test Block [BEGIN] #
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_ur_node test/test_ur_node.py TIMEOUT 300)
   ament_add_pytest_test(test_ur_temperature test/test_ur_temperature.py TIMEOUT 120)
 endif()
 #   Test Block [END]   #
