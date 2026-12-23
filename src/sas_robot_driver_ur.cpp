@@ -26,6 +26,8 @@
 #include "sas_robot_driver_ur/sas_robot_driver_ur.hpp"
 #include <cerrno>
 #include <chrono>
+#include <functional>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <system_error>
@@ -36,6 +38,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <ur_client_library/comm/tcp_socket.h>
+#include <ur_client_library/primary/package_header.h>
+#include <ur_client_library/rtde/rtde_client.h>
 #include <ur_client_library/ur/dashboard_client.h>
 #include <ur_client_library/ur/ur_driver.h>
 
@@ -140,6 +145,48 @@ std::unique_ptr<ReservedPorts> reserve_ports(
         }
     }
     return reserved_ports;
+}
+
+/**
+ * @brief Run a connect() of the Universal Robots library, which waits for the robot forever, until a shutdown is
+ * requested.
+ * @param connect Returns true when it is connected.
+ * @param disconnect Ends a connect() that runs in another thread.
+ * @param shutdown_signaler Says when to stop.
+ * @param server What the robot should offer, for the error message.
+ * @throws std::runtime_error if there is no connection, or if a shutdown is requested.
+ */
+void connect_unless_stopped(const std::function<bool()>& connect, const std::function<void()>& disconnect,
+                            const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler,
+                            const std::string& server)
+{
+    std::future<bool> connected = std::async(std::launch::async, connect);
+    while (connected.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready)
+    {
+        // Repeated, because connect() forgets a disconnect() that came before it
+        if (shutdown_signaler->should_shutdown())
+            disconnect();
+    }
+    if (connected.get())
+        return;
+    if (shutdown_signaler->should_shutdown())
+        throw std::runtime_error("Stopped while waiting for the " + server + " of the robot");
+    throw std::runtime_error("Could not connect to the " + server + " of the robot");
+}
+
+/**
+ * @brief Wait until the robot accepts connections to a port.
+ *
+ * For the ports that the constructor of urcl::UrDriver connects to: nothing can stop it while it waits.
+ */
+void wait_for_port(const std::string& ip, const int port,
+                   const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler,
+                   const std::string& server)
+{
+    urcl::comm::TCPSocket socket;
+    socket.setConnectTimeout(std::chrono::seconds(3));
+    connect_unless_stopped([&]() { return socket.connect(ip, port); }, [&]() { socket.disconnect(); },
+                           shutdown_signaler, server + " (port " + std::to_string(port) + ")");
 }
 }  // namespace
 
@@ -288,6 +335,10 @@ bool RobotDriverUR::zero_ft_sensor()
 
 void RobotDriverUR::connect()
 {
+    // Before the dashboard, so that a driver that is stopped here has not sent the robot any command
+    wait_for_port(configuration_.ip, UR_RTDE_PORT, shutdown_signaler_, "RTDE server");
+    wait_for_port(configuration_.ip, urcl::primary_interface::UR_PRIMARY_PORT, shutdown_signaler_, "primary interface");
+
     if (configuration_.monitoring_mode)
     {
         std::cout << "Monitoring mode: skipping dashboard connection, stop and power off commands." << std::endl;
@@ -296,8 +347,8 @@ void RobotDriverUR::connect()
 
     // Making the robot ready for the program by:
     // Connect the the robot Dashboard
-    if (!impl_->dashboard_client_->connect())
-        throw std::runtime_error("Could not connect to dashboard");
+    connect_unless_stopped([this]() { return impl_->dashboard_client_->connect(); }, [this]()
+                           { impl_->dashboard_client_->disconnect(); }, shutdown_signaler_, "dashboard server");
 
     // Stop program, if there is one running
     if (!impl_->dashboard_client_->commandStop())

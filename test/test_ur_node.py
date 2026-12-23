@@ -26,7 +26,15 @@ from pathlib import Path
 import dqrobotics  # noqa: F401 The force and torque have its type
 import pytest
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
-from fake_robot import ADDRESS, DASHBOARD_PORT, MODE_SERVOJ, MODE_STOPPED, RTDE_PORT, FakeRobot
+from fake_robot import (
+    ADDRESS,
+    DASHBOARD_PORT,
+    MODE_SERVOJ,
+    MODE_STOPPED,
+    PRIMARY_PORT,
+    RTDE_PORT,
+    FakeRobot,
+)
 
 from sas_common import rclcpp_init, rclcpp_Node, rclcpp_shutdown, rclcpp_spin_some
 from sas_force_sensor import ForceSensorClient
@@ -182,6 +190,38 @@ def test_port_becomes_free(start_driver):
         assert robot.dashboard_commands == []
 
         other_program.close()
+        driver.wait_until(client.is_enabled)
+        driver.stop()
+
+
+@pytest.mark.parametrize("ip, monitoring_mode", [(ADDRESS, "false"), ("192.0.2.1", "true")],
+                         ids=["refused", "unreachable-monitoring"])
+def test_stop_while_there_is_no_robot(start_driver, ip, monitoring_mode):
+    driver = start_driver(ip=ip, monitoring_mode=monitoring_mode)
+    driver.wait_until(lambda: "Waiting to connect with robot" in driver.log.read_text())
+    time.sleep(1)
+    assert driver.process.poll() is None, driver.log.read_text()
+    driver.stop()
+    assert "Stopped while waiting for the RTDE server (port 30004) of the robot" in driver.log.read_text()
+
+
+@pytest.mark.parametrize("port, server", [(RTDE_PORT, "RTDE server"), (PRIMARY_PORT, "primary interface"),
+                                          (DASHBOARD_PORT, "dashboard server")])
+def test_stop_while_a_server_of_the_robot_is_missing(start_driver, port, server):
+    with FakeRobot() as robot:
+        robot.close_port(port)
+        driver = start_driver()
+        driver.wait_until(lambda: f":{port}. Please check that the robot is booted" in driver.log.read_text())
+        driver.stop()
+        assert f"Stopped while waiting for the {server}" in driver.log.read_text()
+        assert robot.dashboard_commands == [], "The driver used the robot before all of it was there"
+
+
+def test_robot_that_is_turned_on_later(start_driver):
+    driver = start_driver()
+    client = RobotDriverClient(driver.node, driver.name)
+    driver.wait_until(lambda: "Please check that the robot is booted" in driver.log.read_text())
+    with FakeRobot():
         driver.wait_until(client.is_enabled)
         driver.stop()
 

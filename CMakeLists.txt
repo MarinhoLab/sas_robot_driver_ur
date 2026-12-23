@@ -283,8 +283,8 @@ install(DIRECTORY
 # Test Block [BEGIN] #
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
-  # It takes half a minute, and six with the address sanitizer
-  ament_add_pytest_test(test_ur_node test/test_ur_node.py TIMEOUT 600)
+  # It takes less than a minute, and about eight with the address sanitizer
+  ament_add_pytest_test(test_ur_node test/test_ur_node.py TIMEOUT 900)
   ament_add_pytest_test(test_ur_temperature test/test_ur_temperature.py TIMEOUT 120)
 endif()
 #   Test Block [END]   #

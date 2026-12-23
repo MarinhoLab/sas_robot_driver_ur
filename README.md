@@ -14,13 +14,13 @@
 |---|---|
 | **Executable** | `sas_robot_driver_ur_node` |
 | **ROS node name** | `sas_robot_driver_ur` |
-| **Description** | Main driver node for the UR robot. Reads all parameters, instantiates `RobotDriverUR` (FRI/RTDE interface to the robot), `ForceSensorServer` (publishes TCP force/torque on `<name>/get/wrench`, base frame; a `sas::ForceSensorClient::send_zero_signal()` on `<name>/set/zero_signal` zeroes the e-Series embedded estimate with URScript `zero_ftsensor()` - send it only with the tool at rest, never in `monitoring_mode`), and `RobotDriverROS` (runs the control loop). |
+| **Description** | Main driver node for the UR robot. Reads all parameters, instantiates `RobotDriverUR` (RTDE interface to the robot), `ForceSensorServer` (publishes TCP force/torque on `<name>/get/wrench`, base frame; a `sas::ForceSensorClient::send_zero_signal()` on `<name>/set/zero_signal` zeroes the e-Series embedded estimate with URScript `zero_ftsensor()` - send it only with the tool at rest, never in `monitoring_mode`), and `RobotDriverROS` (runs the control loop). |
 
 #### Parameters
 
 | Parameter | Type | Mandatory / Optional | Default | Purpose |
 |---|---|---|---|---|
-| `ip` | string | **Mandatory** | none — must be provided | IP address of the UR robot controller (FRI/RTDE) |
+| `ip` | string | **Mandatory** | none — must be provided | IP address of the UR robot controller |
 | `script_file` | string | **Mandatory** | none — must be provided | Path to the URScript external-control program uploaded to the robot (e.g. `external_control.urscript`) |
 | `output_recipe` | string | **Mandatory** | none — must be provided | RTDE output recipe (e.g. `rtde_output_recipe.txt`, the vendor's; `rtde_output_recipe_5_21.txt` adds the temperatures and the raw F/T wrench, see below) |
 | `input_recipe` | string | **Mandatory** | none — must be provided | RTDE input recipe (e.g. `rtde_input_recipe.txt`) |
@@ -41,6 +41,12 @@
 The robot connects to this computer on ports 50001 to 50004, so a firewall must allow that. The driver reserves these
 ports before it contacts the robot. If one of them is in use, for example by a second driver, it says so, waits for up
 to 65 s, and then stops with an error.
+
+#### Waiting for the robot
+
+If the robot can't be reached, the driver waits for it and says so every 10 s. It sends the robot no command before the
+RTDE server (port 30004), the primary interface (port 30001) and, without `monitoring_mode`, the dashboard server
+(port 29999) all accept connections. CTRL+C stops the driver also while it waits.
 
 #### Lost connection
 
