@@ -61,6 +61,7 @@ class FakeRobot:
         self.robot_mode = robot_mode
         self.runs_program = runs_program
         self.outputs = {}  # The state of the robot. What is not here is zero
+        self.silent_ports = set()  # Their connections stay open, but the robot sends nothing
 
         self.dashboard_commands = []
         self.program = None
@@ -88,6 +89,10 @@ class FakeRobot:
         """Stop the program, as the pendant can do."""
         _close(self._program_sockets)
 
+    def close_port(self, port):
+        """Close the connections of this port, and refuse new ones, as when the robot restarts."""
+        _close([s for s in self._sockets if s.fileno() != -1 and s.getsockname()[1] == port])
+
     def _start(self, function, *args):
         def run():
             try:
@@ -108,6 +113,8 @@ class FakeRobot:
     def _dashboard(self, connection):
         connection.sendall(b"Connected: Universal Robots Dashboard Server\n")
         for line in connection.makefile("r"):
+            if DASHBOARD_PORT in self.silent_ports:
+                continue
             connection.sendall((self._answer(line.strip()) + "\n").encode())
 
     def _answer(self, command):
@@ -167,6 +174,8 @@ class FakeRobot:
         recipe = []
 
         def send(kind, payload):
+            if RTDE_PORT in self.silent_ports:
+                return
             with lock:
                 connection.sendall(struct.pack(">Hc", 3 + len(payload), kind) + payload)
 

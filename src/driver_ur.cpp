@@ -24,8 +24,10 @@
  */
 //----------------------------------------------------------------------
 
+#include <chrono>
 #include <iostream>
 #include <memory>
+#include <thread>
 
 #include <ur_client_library/ur/dashboard_client.h>
 #include <ur_client_library/ur/ur_driver.h>
@@ -56,6 +58,10 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
     // loop.
     ur_driver->startRTDECommunication();
 
+    // The robot sends its state at least every 8 ms. After this time without it, the last state is too old to be used.
+    const std::chrono::seconds state_timeout(1);
+    std::chrono::steady_clock::time_point last_state_time = std::chrono::steady_clock::now();
+
     try
     {
         rtde_interface::DataPackage data_pkg(ur_driver->getRTDEOutputRecipe());
@@ -67,6 +73,8 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
             // to ensure that this is called in time.
             if (ur_driver->getDataPackage(data_pkg))
             {
+                last_state_time = std::chrono::steady_clock::now();
+
                 vector6d_t joint_positions;
                 // Read current joint positions from robot data
                 if (!data_pkg.getData("actual_q", joint_positions))
@@ -149,6 +157,11 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
             else
             {
                 URCL_LOG_WARN("Could not get fresh data package from robot");
+                if (std::chrono::steady_clock::now() - last_state_time > state_timeout)
+                    throw std::runtime_error("The robot has not sent its state for " +
+                                             std::to_string(state_timeout.count()) + " s. Stopping the driver.");
+                // While the connection is closed, getDataPackage() does not wait
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         }
     }

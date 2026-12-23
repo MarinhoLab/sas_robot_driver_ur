@@ -441,11 +441,25 @@ void RobotDriverUR::deinitialize()
     if (!configuration_.monitoring_mode)
     {
         // Stop program, if there is one running
-        impl_->dashboard_client_->commandStop();
+        try
+        {
+            impl_->dashboard_client_->commandStop();
+        }
+        catch (const std::exception& e)
+        {
+            std::cout << "Could not stop the program on the robot: " << e.what() << std::endl;
+        }
         // Power it off
         if (configuration_.turn_robot_off_on_disconnect)
         {
-            impl_->dashboard_client_->commandPowerOff();
+            try
+            {
+                impl_->dashboard_client_->commandPowerOff();
+            }
+            catch (const std::exception& e)
+            {
+                std::cout << "Could not turn the robot off: " << e.what() << std::endl;
+            }
         }
     }
 

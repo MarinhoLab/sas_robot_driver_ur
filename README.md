@@ -42,6 +42,11 @@ The robot connects to this computer on ports 50001 to 50004, so a firewall must 
 ports before it contacts the robot. If one of them is in use, for example by a second driver, it says so, waits for up
 to 65 s, and then stops with an error.
 
+#### Lost connection
+
+If the robot sends no state for 1 s, for example because the network is down, the driver stops with an error. This is
+also so with `monitoring_mode`. Until then, it publishes the last state.
+
 #### RTDE output recipes
 
 Both are installed in `share/sas_robot_driver_ur/`:

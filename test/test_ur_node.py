@@ -26,7 +26,7 @@ from pathlib import Path
 import dqrobotics  # noqa: F401 The force and torque have its type
 import pytest
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
-from fake_robot import ADDRESS, MODE_SERVOJ, MODE_STOPPED, FakeRobot
+from fake_robot import ADDRESS, DASHBOARD_PORT, MODE_SERVOJ, MODE_STOPPED, RTDE_PORT, FakeRobot
 
 from sas_common import rclcpp_init, rclcpp_Node, rclcpp_shutdown, rclcpp_spin_some
 from sas_force_sensor import ForceSensorClient
@@ -184,6 +184,32 @@ def test_port_becomes_free(start_driver):
         other_program.close()
         driver.wait_until(client.is_enabled)
         driver.stop()
+
+
+@pytest.mark.parametrize("silent_ports", [{RTDE_PORT}, {RTDE_PORT, DASHBOARD_PORT}], ids=["state", "everything"])
+def test_silent_robot(start_driver, silent_ports):
+    """The driver ends instead of publishing an old state as the current one, even when it can't stop the robot."""
+    with FakeRobot() as robot:
+        driver = start_driver()
+        client = RobotDriverClient(driver.node, driver.name)
+        driver.wait_until(client.is_enabled)
+        robot.silent_ports = silent_ports
+        assert driver.process.wait(TIMEOUT) == 0, driver.log.read_text()
+        assert "The robot has not sent its state for 1 s" in driver.log.read_text()
+        if DASHBOARD_PORT not in silent_ports:
+            assert robot.dashboard_commands[-2:] == ["stop", "power off"]
+
+
+def test_robot_closes_the_connection(start_driver):
+    with FakeRobot() as robot:
+        driver = start_driver()
+        client = RobotDriverClient(driver.node, driver.name)
+        driver.wait_until(client.is_enabled)
+        robot.close_port(RTDE_PORT)
+        assert driver.process.wait(TIMEOUT) == 0
+        assert driver.log.stat().st_size < 100_000, "The driver flooded its log"
+        assert "The robot has not sent its state for 1 s" in driver.log.read_text()
+        assert robot.dashboard_commands[-2:] == ["stop", "power off"]
 
 
 def test_monitoring(start_driver):
