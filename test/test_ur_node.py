@@ -165,25 +165,25 @@ def test_program_is_stopped_on_the_robot(start_driver):
 
 @pytest.mark.parametrize("port", [50001, 50002, 50003, 50004])
 def test_port_in_use(start_driver, port):
-    with FakeRobot() as robot, socket.create_server(("", port)) as other_program:
+    with FakeRobot() as robot, socket.create_server(("", port)):
         driver = start_driver()
-        client = RobotDriverClient(driver.node, driver.name)
         driver.wait_until(lambda: f"Port {port} is in use" in driver.log.read_text())
         time.sleep(0.5)
+        driver.stop()
+        assert f"Stopped while waiting for port {port}" in driver.log.read_text()
         assert robot.dashboard_commands == [], "The driver used the robot before it had its ports"
+
+
+def test_port_becomes_free(start_driver):
+    with FakeRobot() as robot, socket.create_server(("", 50003)) as other_program:
+        driver = start_driver()
+        client = RobotDriverClient(driver.node, driver.name)
+        driver.wait_until(lambda: "Port 50003 is in use" in driver.log.read_text())
+        assert robot.dashboard_commands == []
 
         other_program.close()
         driver.wait_until(client.is_enabled)
         driver.stop()
-
-
-def test_stop_while_a_port_is_in_use(start_driver):
-    with FakeRobot() as robot, socket.create_server(("", 50003)):
-        driver = start_driver()
-        driver.wait_until(lambda: "Port 50003 is in use" in driver.log.read_text())
-        driver.stop()
-        assert "Stopped while waiting for port 50003" in driver.log.read_text()
-        assert robot.dashboard_commands == []
 
 
 def test_monitoring(start_driver):
