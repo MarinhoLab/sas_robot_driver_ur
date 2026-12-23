@@ -57,11 +57,13 @@ class FakeRobot:
     It keeps what the driver sent: the commands to the dashboard, the program, and what the program received.
     """
 
-    def __init__(self, robot_mode="POWER_OFF", runs_program=True):
+    def __init__(self, robot_mode="POWER_OFF", runs_program=True, slow_command=None):
         self.robot_mode = robot_mode
+        self.slow_command = slow_command  # The robot answers it, but its mode stays the same until the test changes it
         self.runs_program = runs_program
         self.outputs = {}  # The state of the robot. What is not here is zero
         self.silent_ports = set()  # Their connections stay open, but the robot sends nothing
+        self.dashboard_delay = 0.0  # Seconds until the dashboard answers
 
         self.dashboard_commands = []
         self.program = None
@@ -115,7 +117,9 @@ class FakeRobot:
         for line in connection.makefile("r"):
             if DASHBOARD_PORT in self.silent_ports:
                 continue
-            connection.sendall((self._answer(line.strip()) + "\n").encode())
+            answer = self._answer(line.strip())
+            time.sleep(self.dashboard_delay)
+            connection.sendall((answer + "\n").encode())
 
     def _answer(self, command):
         if command == "PolyscopeVersion":
@@ -125,12 +129,14 @@ class FakeRobot:
         if command == "programState":
             return "STOPPED <unnamed>"
         self.dashboard_commands.append(command)
-        answer, self.robot_mode = {
+        answer, robot_mode = {
             "stop": ("Stopped", self.robot_mode),
             "power off": ("Powering off", "POWER_OFF"),
             "power on": ("Powering on", "IDLE"),
             "brake release": ("Brake releasing", "RUNNING"),
         }[command]
+        if command != self.slow_command:
+            self.robot_mode = robot_mode
         return answer
 
     # The primary interface receives the program

@@ -43,6 +43,8 @@ def generate_launch_description():
             package='sas_robot_driver_ur',
             executable='sas_robot_driver_ur_node',
             name=name,
-            parameters=[config_file]
+            parameters=[config_file],
+            # After CTRL+C the driver may have to wait for the brakes before it can turn the robot off
+            sigterm_timeout='50'
         ),
     ])

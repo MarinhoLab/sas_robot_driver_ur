@@ -26,6 +26,7 @@
 #include "sas_robot_driver_ur/sas_robot_driver_ur.hpp"
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <future>
 #include <iostream>
@@ -36,6 +37,7 @@
 
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <ur_client_library/comm/tcp_socket.h>
@@ -71,6 +73,8 @@ std::string robot_mode_name(const std::string& robot_mode)
  * Linux also gives these ports to outgoing connections, even to those from this driver to the robot. The library would
  * then wait for its own port forever, with the robot already on. Linux never does that with a port that a socket is
  * bound to, and the library can still listen on it, because both sockets use SO_REUSEADDR.
+ *
+ * For the same reason, two drivers can reserve the same ports as long as none of them listens. The lock prevents that.
  */
 class ReservedPorts
 {
@@ -85,6 +89,20 @@ public:
             ::close(s);
     }
 
+    /// Returns false if another driver on this computer has the lock, because it is still starting.
+    bool try_to_lock()
+    {
+        // The zero in front of the name makes it an abstract socket. Like the ports, it belongs to the network and not
+        // to the file system, so containers with `network_mode: host` share it, and it is gone when the driver ends.
+        const std::string name = "sas_robot_driver_ur";
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        name.copy(address.sun_path + 1, name.size());
+        return try_to_bind(::socket(AF_UNIX, SOCK_STREAM, 0), reinterpret_cast<const sockaddr*>(&address),
+                           static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + name.size()),
+                           "the lock of the driver");
+    }
+
     /// Returns false if the port is in use.
     bool try_to_reserve(const uint32_t port)
     {
@@ -96,7 +114,14 @@ public:
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = htonl(INADDR_ANY);
         address.sin_port = htons(static_cast<uint16_t>(port));
-        if (::bind(s, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0)
+        return try_to_bind(s, reinterpret_cast<const sockaddr*>(&address), sizeof(address),
+                           "port " + std::to_string(port));
+    }
+
+private:
+    bool try_to_bind(const int s, const sockaddr* address, const socklen_t size, const std::string& what)
+    {
+        if (::bind(s, address, size) == 0)
         {
             sockets_.push_back(s);
             return true;
@@ -105,17 +130,16 @@ public:
         const int error = errno;
         ::close(s);
         if (error != EADDRINUSE)
-            throw std::system_error(error, std::generic_category(), "Could not reserve port " + std::to_string(port));
+            throw std::system_error(error, std::generic_category(), "Could not reserve " + what);
         return false;
     }
 
-private:
     std::vector<int> sockets_;
 };
 
 /**
- * @brief Reserve the ports that the robot connects to. Wait if one of them is in use.
- * @throws std::runtime_error if a port stays in use, or if a shutdown is requested.
+ * @brief Reserve the ports that the robot connects to. Wait if one of them is in use, or if another driver is starting.
+ * @throws std::runtime_error if that does not change, or if a shutdown is requested.
  */
 std::unique_ptr<ReservedPorts> reserve_ports(
     const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler)
@@ -125,24 +149,35 @@ std::unique_ptr<ReservedPorts> reserve_ports(
 
     const urcl::UrDriverConfiguration defaults{};
     auto reserved_ports = std::make_unique<ReservedPorts>();
+
+    const auto wait_until = [&](const std::function<bool()>& try_to_get, const std::string& message,
+                                const std::string& what, const std::string& error)
+    {
+        if (try_to_get())
+            return;
+        std::cout << message << " Waiting for up to " << timeout.count() << " s..." << std::endl;
+        while (!try_to_get())
+        {
+            if (shutdown_signaler->should_shutdown())
+                throw std::runtime_error("Stopped while waiting for " + what);
+            if (std::chrono::steady_clock::now() > deadline)
+                throw std::runtime_error(error + " after " + std::to_string(timeout.count()) + " s");
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    };
+
+    wait_until([&]() { return reserved_ports->try_to_lock(); },
+               "Another UR driver is starting on this computer, and only one can run at a time.", "another UR driver",
+               "Another UR driver on this computer is still starting");
     for (const uint32_t port :
          {defaults.reverse_port, defaults.script_sender_port, defaults.trajectory_port, defaults.script_command_port})
     {
-        if (reserved_ports->try_to_reserve(port))
-            continue;
-
-        std::cout << "Port " << port << " is in use. Is another driver running on this computer? "
-                  << "'sudo ss -tanp' shows which program uses it. Waiting for up to " << timeout.count() << " s..."
-                  << std::endl;
-        while (!reserved_ports->try_to_reserve(port))
-        {
-            if (shutdown_signaler->should_shutdown())
-                throw std::runtime_error("Stopped while waiting for port " + std::to_string(port));
-            if (std::chrono::steady_clock::now() > deadline)
-                throw std::runtime_error("Port " + std::to_string(port) + " is still in use after " +
-                                         std::to_string(timeout.count()) + " s");
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
+        const std::string number = std::to_string(port);
+        wait_until([&]() { return reserved_ports->try_to_reserve(port); },
+                   "Port " + number +
+                       " is in use. Is another driver running on this computer? 'sudo ss -tanp' shows which program "
+                       "uses it.",
+                   "port " + number, "Port " + number + " is still in use");
     }
     return reserved_ports;
 }
@@ -187,6 +222,14 @@ void wait_for_port(const std::string& ip, const int port,
     socket.setConnectTimeout(std::chrono::seconds(3));
     connect_unless_stopped([&]() { return socket.connect(ip, port); }, [&]() { socket.disconnect(); },
                            shutdown_signaler, server + " (port " + std::to_string(port) + ")");
+}
+
+/// Throws std::runtime_error if a shutdown is requested, so that CTRL+C prevents the next step.
+void throw_if_stopped(const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler,
+                      const std::string& next_step)
+{
+    if (shutdown_signaler->should_shutdown())
+        throw std::runtime_error("Stopped before " + next_step);
 }
 }  // namespace
 
@@ -382,32 +425,22 @@ void RobotDriverUR::initialize()
         if (current_robot_mode == "POWER_OFF")
         {
             std::cout << "Powering robot on..." << std::endl;
-            if (!impl_->dashboard_client_->commandPowerOn())
-                throw std::runtime_error("Could not send Power on command");
-
-            // The controller needs about a second to energize: re-reading the mode
-            // within milliseconds still reported POWER_OFF, so the brake release below
-            // (gated on IDLE) was skipped and the control program started on an
-            // unpowered arm, which never connects back over the reverse socket. Wait
-            // until the controller reaches a ready mode.
-            // commandPowerOn() blocks until the arm is ready on the G5 dashboard but only
-            // waits out the request on the X dashboard, so the mode can still be
-            // POWER_OFF here: poll until the controller reaches a ready mode before the
-            // brake release (gated on IDLE) and the control program start below.
+            // The brake release below (gated on IDLE) and the control program need a powered arm: a program that
+            // starts on an unpowered one never connects back over the reverse socket. The controller needs about a
+            // second to energize, so repeat the command until it reports a ready mode. commandPowerOn() does the
+            // same, but nothing can stop it for up to 5 minutes.
             const std::chrono::steady_clock::time_point deadline =
-                std::chrono::steady_clock::now() + std::chrono::seconds(5);
-            while (current_robot_mode != "IDLE" && current_robot_mode != "RUNNING")
+                std::chrono::steady_clock::now() + std::chrono::minutes(5);
+            do
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                throw_if_stopped(shutdown_signaler_, "turning the robot on");
                 if (std::chrono::steady_clock::now() > deadline)
                     throw std::runtime_error(
-                        "The robot did not power on within 5 s "
+                        "The robot did not power on within 5 minutes "
                         "(is the pendant emergency stop pressed?)");
-                if (!impl_->dashboard_client_->commandRobotMode(current_robot_mode))
-                    throw std::runtime_error("Could not get robot mode");
-                current_robot_mode = robot_mode_name(current_robot_mode);
-                std::cout << "Current robot mode: " << current_robot_mode << std::endl;
-            }
+                impl_->dashboard_client_->sendRequestString("power on", "Powering on");  // Throws if it is refused
+            } while (!impl_->dashboard_client_->waitForReply("robotmode", "Robotmode: (IDLE|RUNNING)",
+                                                             std::chrono::seconds(1)));
         }
 
         // Get the mode once more
@@ -418,7 +451,8 @@ void RobotDriverUR::initialize()
         // Release the brakes
         if (current_robot_mode == "IDLE")
         {
-            std::cout << "Releasing breaks..." << std::endl;
+            throw_if_stopped(shutdown_signaler_, "releasing the brakes");
+            std::cout << "Releasing brakes..." << std::endl;
             if (!impl_->dashboard_client_->commandBrakeRelease())
                 throw std::runtime_error("Could not send BrakeRelease command");
         }
@@ -438,6 +472,7 @@ void RobotDriverUR::initialize()
     ur_driver_config.tool_comm_setup = std::move(tool_comm_setup);
     ur_driver_config.calibration_checksum = configuration_.calibration_checksum;
 
+    throw_if_stopped(shutdown_signaler_, "starting the program on the robot");
     impl_->ur_driver_ = std::make_shared<urcl::UrDriver>(ur_driver_config);
     impl_->reserved_ports_.reset();
 

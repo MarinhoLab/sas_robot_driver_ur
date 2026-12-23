@@ -17,6 +17,7 @@
 """Tests of the node of the driver, from starting to stopping it, with a robot that only exists in the tests."""
 
 import math
+import re
 import signal
 import socket
 import subprocess
@@ -102,7 +103,7 @@ def start_driver(rclcpp_context, tmp_path, request):
 
     def start(**parameters):
         name = "".join(c if c.isalnum() else "_" for c in request.node.name)
-        drivers.append(Driver(name, tmp_path / "log.txt", **parameters))
+        drivers.append(Driver(name, tmp_path / f"log_{len(drivers)}.txt", **parameters))
         return drivers[-1]
 
     yield start
@@ -192,6 +193,67 @@ def test_port_becomes_free(start_driver):
         other_program.close()
         driver.wait_until(client.is_enabled)
         driver.stop()
+
+
+def test_second_driver_while_the_first_one_starts(start_driver):
+    first = start_driver()
+    first.wait_until(lambda: "Please check that the robot is booted" in first.log.read_text())
+    second = start_driver()
+    second.wait_until(lambda: "Another UR driver is starting" in second.log.read_text())
+    second.stop()
+    assert "Stopped while waiting for another UR driver" in second.log.read_text()
+
+    # The first one is not affected. Once it runs, its ports keep a second one away
+    with FakeRobot() as robot:
+        client = RobotDriverClient(first.node, first.name)
+        first.wait_until(client.is_enabled)
+        commands = list(robot.dashboard_commands)
+        third = start_driver()
+        third.wait_until(lambda: "Port 50001 is in use" in third.log.read_text())
+        third.stop()
+        assert robot.dashboard_commands == commands, "The second driver used the robot"
+        first.stop()
+
+
+def test_stop_while_the_robot_does_not_turn_on(start_driver):
+    with FakeRobot(slow_command="power on") as robot:
+        driver = start_driver()
+        driver.wait_until(lambda: robot.dashboard_commands[-2:] == ["power on"] * 2)
+        driver.process.send_signal(signal.SIGINT)
+        assert driver.process.wait(10) == 0, driver.log.read_text()
+        assert "Stopped before turning the robot on" in driver.log.read_text()
+        assert robot.dashboard_commands[-3:] == ["power on", "stop", "power off"]
+        assert robot.program is None
+
+
+def test_stop_while_the_dashboard_answers(start_driver):
+    # The signal must not interrupt the connection, because then the robot can't be stopped and turned off any more
+    with FakeRobot(slow_command="power on") as robot:
+        driver = start_driver()
+        driver.wait_until(lambda: robot.dashboard_commands[-1:] == ["power on"])
+        robot.dashboard_delay = 0.2
+        driver.wait_until(lambda: robot.dashboard_commands[-2:] == ["power on"] * 2)
+        driver.process.send_signal(signal.SIGINT)
+        assert driver.process.wait(20) == 0, driver.log.read_text()
+        assert "Stopped before turning the robot on" in driver.log.read_text()
+        assert robot.dashboard_commands[-3:] == ["power on", "stop", "power off"]
+
+
+# The first step is "turning the robot on" again if this computer is so busy that the robot needs more than 1 s
+@pytest.mark.parametrize("command, mode, next_step", [("power on", "IDLE", "(releasing the brakes|turning the robot on)"),
+                                                      ("brake release", "RUNNING", "starting the program")],
+                         ids=["power-on", "brake-release"])
+def test_stop_while_the_robot_turns_on(start_driver, command, mode, next_step):
+    with FakeRobot(slow_command=command) as robot:
+        driver = start_driver()
+        driver.wait_until(lambda: robot.dashboard_commands[-1:] == [command])
+        driver.process.send_signal(signal.SIGINT)
+        time.sleep(0.2)
+        robot.robot_mode = mode
+        assert driver.process.wait(TIMEOUT) == 0, driver.log.read_text()
+        assert re.search(f"Stopped before {next_step}", driver.log.read_text())
+        assert robot.dashboard_commands[-3:] == [command, "stop", "power off"]
+        assert robot.program is None
 
 
 @pytest.mark.parametrize("ip, monitoring_mode", [(ADDRESS, "false"), ("192.0.2.1", "true")],

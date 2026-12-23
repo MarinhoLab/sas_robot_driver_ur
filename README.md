@@ -39,14 +39,17 @@
 #### Ports
 
 The robot connects to this computer on ports 50001 to 50004, so a firewall must allow that. The driver reserves these
-ports before it contacts the robot. If one of them is in use, for example by a second driver, it says so, waits for up
-to 65 s, and then stops with an error.
+ports before it contacts the robot. If one of them is in use, or if another UR driver is starting on this computer, it
+says so, waits for up to 65 s, and then stops with an error. So only one UR driver can run on a computer.
 
 #### Waiting for the robot
 
 If the robot can't be reached, the driver waits for it and says so every 10 s. It sends the robot no command before the
 RTDE server (port 30004), the primary interface (port 30001) and, without `monitoring_mode`, the dashboard server
 (port 29999) all accept connections. CTRL+C stops the driver also while it waits.
+
+CTRL+C while the robot turns on also stops the driver: it does not release the brakes after that, and does not start the
+program on the robot. If the brakes are already being released, the driver first waits for that, for up to 30 s.
 
 #### Lost connection
 

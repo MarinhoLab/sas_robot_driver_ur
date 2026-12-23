@@ -30,6 +30,7 @@
 #include <sas_force_sensor/sas_force_sensor_server.hpp>
 #include <sas_robot_driver_ur/sas_ur_temperature_server.hpp>
 #include <chrono>
+#include <thread>
 #include <dqrobotics/utils/DQ_Math.h>
 
 using namespace DQ_robotics;
@@ -50,6 +51,20 @@ int main(int argc, char** argv)
     {
         throw std::runtime_error("::Error setting the signal int handler.");
     }
+    // The signal goes to a thread of its own. In this one, it would interrupt the wait for an answer of the robot,
+    // which the Universal Robots library takes for a lost connection. Then the driver couldn't turn the robot off.
+    sigset_t sigint;
+    sigemptyset(&sigint);
+    sigaddset(&sigint, SIGINT);
+    pthread_sigmask(SIG_BLOCK, &sigint, nullptr);  // The threads that start after this inherit it
+    std::thread(
+        [sigint]()
+        {
+            int received;
+            sigwait(&sigint, &received);
+            kill_this_process = true;
+        })
+        .detach();
 
     rclcpp::init(argc, argv, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
 
