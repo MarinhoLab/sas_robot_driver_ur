@@ -1,6 +1,20 @@
 name: Build
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  # A branch is checked when it has a pull request, or when started by hand.
+  push:
+    branches: [jazzy, lyrical]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read  # to skip what a pull request has already checked
+
+# A new push to a pull request replaces the run for the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   sas_build_and_test:
