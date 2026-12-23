@@ -45,6 +45,8 @@ add_library(${PROJECT_NAME} SHARED
     src/sas_robot_driver_ur.cpp
     src/sas_ur_temperature_server.cpp
     src/sas_ur_temperature_client.cpp
+    src/sas_ur_tool_gpio_server.cpp
+    src/sas_ur_tool_gpio_client.cpp
     src/driver_ur.cpp
     src/driver_ur_joint_positions_manager.cpp
 
@@ -250,13 +252,15 @@ install(DIRECTORY
 ##END## LAUNCH FILES #####
 
 ##### PYBIND11 LIBRARY #####
-# Python: from sas_robot_driver_ur import URTemperatureClient (and URTemperatureServer)
+# Python: from sas_robot_driver_ur import URTemperatureClient (and URTemperatureServer, URToolGPIOClient, URToolGPIOServer)
 ament_python_install_package(${PROJECT_NAME})
 
 pybind11_add_module(_${PROJECT_NAME} SHARED
     src/sas_robot_driver_ur_py.cpp
     src/sas_ur_temperature_client.cpp
     src/sas_ur_temperature_server.cpp
+    src/sas_ur_tool_gpio_client.cpp
+    src/sas_ur_tool_gpio_server.cpp
     )
 
 target_include_directories(_${PROJECT_NAME}
@@ -285,6 +289,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_ur_node test/test_ur_node.py TIMEOUT 300)
   ament_add_pytest_test(test_ur_temperature test/test_ur_temperature.py TIMEOUT 120)
+  ament_add_pytest_test(test_ur_tool_gpio test/test_ur_tool_gpio.py TIMEOUT 120)
 endif()
 #   Test Block [END]   #
 #############################
