@@ -16,8 +16,10 @@
 #    along with sas_robot_driver_ur.  If not, see <https://www.gnu.org/licenses/>.
 """Tests of the node of the driver, from starting to stopping it, with a robot that only exists in the tests."""
 
+import contextlib
 import math
 import signal
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -46,6 +48,22 @@ def rclcpp_context():
     rclcpp_init()
     yield
     rclcpp_shutdown()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def reserved_ports():
+    """Keep the ports that the driver listens on free for it.
+
+    Linux can give them to any outgoing connection, even to one from the driver to the robot. The driver would then
+    wait for its own port forever. Linux doesn't do that with a port that a program has bound, and the driver can still
+    listen on it.
+    """
+    with contextlib.ExitStack() as stack:
+        for port in (50001, 50002, 50003, 50004):
+            reservation = stack.enter_context(socket.socket())
+            reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            reservation.bind(("", port))
+        yield
 
 
 class Driver:
