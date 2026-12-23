@@ -16,7 +16,6 @@
 #    along with sas_robot_driver_ur.  If not, see <https://www.gnu.org/licenses/>.
 """Tests of the node of the driver, from starting to stopping it, with a robot that only exists in the tests."""
 
-import contextlib
 import math
 import signal
 import socket
@@ -48,22 +47,6 @@ def rclcpp_context():
     rclcpp_init()
     yield
     rclcpp_shutdown()
-
-
-@pytest.fixture(scope="module", autouse=True)
-def reserved_ports():
-    """Keep the ports that the driver listens on free for it.
-
-    Linux can give them to any outgoing connection, even to one from the driver to the robot. The driver would then
-    wait for its own port forever. Linux doesn't do that with a port that a program has bound, and the driver can still
-    listen on it.
-    """
-    with contextlib.ExitStack() as stack:
-        for port in (50001, 50002, 50003, 50004):
-            reservation = stack.enter_context(socket.socket())
-            reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            reservation.bind(("", port))
-        yield
 
 
 class Driver:
@@ -178,6 +161,29 @@ def test_program_is_stopped_on_the_robot(start_driver):
         driver.process.wait(TIMEOUT)
         assert "Could not send joint command" in driver.log.read_text()
         assert robot.dashboard_commands[-2:] == ["stop", "power off"]
+
+
+@pytest.mark.parametrize("port", [50001, 50002, 50003, 50004])
+def test_port_in_use(start_driver, port):
+    with FakeRobot() as robot, socket.create_server(("", port)) as other_program:
+        driver = start_driver()
+        client = RobotDriverClient(driver.node, driver.name)
+        driver.wait_until(lambda: f"Port {port} is in use" in driver.log.read_text())
+        time.sleep(0.5)
+        assert robot.dashboard_commands == [], "The driver used the robot before it had its ports"
+
+        other_program.close()
+        driver.wait_until(client.is_enabled)
+        driver.stop()
+
+
+def test_stop_while_a_port_is_in_use(start_driver):
+    with FakeRobot() as robot, socket.create_server(("", 50003)):
+        driver = start_driver()
+        driver.wait_until(lambda: "Port 50003 is in use" in driver.log.read_text())
+        driver.stop()
+        assert "Stopped while waiting for port 50003" in driver.log.read_text()
+        assert robot.dashboard_commands == []
 
 
 def test_monitoring(start_driver):

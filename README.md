@@ -36,6 +36,12 @@
 - **Mandatory** params are read with `sas::get_ros_parameter(...)` — if missing, the node throws and fails to start.
 - **Optional** params are read with `sas::get_ros_optional_parameter(..., <default>)` — they carry in-code defaults.
 
+#### Ports
+
+The robot connects to this computer on ports 50001 to 50004, so a firewall must allow that. The driver reserves these
+ports before it contacts the robot. If one of them is in use, for example by a second driver, it says so, waits for up
+to 65 s, and then stops with an error.
+
 #### RTDE output recipes
 
 Both are installed in `share/sas_robot_driver_ur/`:

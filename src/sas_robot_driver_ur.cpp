@@ -24,10 +24,17 @@
 # ################################################################*/
 
 #include "sas_robot_driver_ur/sas_robot_driver_ur.hpp"
+#include <cerrno>
 #include <chrono>
 #include <iostream>
 #include <memory>
+#include <system_error>
 #include <thread>
+#include <vector>
+
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <ur_client_library/ur/dashboard_client.h>
 #include <ur_client_library/ur/ur_driver.h>
@@ -52,6 +59,88 @@ std::string robot_mode_name(const std::string& robot_mode)
         return robot_mode.substr(prefix.size());
     return robot_mode;
 }
+
+/**
+ * @brief Keeps ports free until the Universal Robots library listens on them.
+ *
+ * Linux also gives these ports to outgoing connections, even to those from this driver to the robot. The library would
+ * then wait for its own port forever, with the robot already on. Linux never does that with a port that a socket is
+ * bound to, and the library can still listen on it, because both sockets use SO_REUSEADDR.
+ */
+class ReservedPorts
+{
+public:
+    ReservedPorts() = default;
+    ReservedPorts(const ReservedPorts&) = delete;
+    ReservedPorts& operator=(const ReservedPorts&) = delete;
+
+    ~ReservedPorts()
+    {
+        for (const int s : sockets_)
+            ::close(s);
+    }
+
+    /// Returns false if the port is in use.
+    bool try_to_reserve(const uint32_t port)
+    {
+        const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+        const int enabled = 1;
+        ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof(enabled));
+
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_ANY);
+        address.sin_port = htons(static_cast<uint16_t>(port));
+        if (::bind(s, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0)
+        {
+            sockets_.push_back(s);
+            return true;
+        }
+
+        const int error = errno;
+        ::close(s);
+        if (error != EADDRINUSE)
+            throw std::system_error(error, std::generic_category(), "Could not reserve port " + std::to_string(port));
+        return false;
+    }
+
+private:
+    std::vector<int> sockets_;
+};
+
+/**
+ * @brief Reserve the ports that the robot connects to. Wait if one of them is in use.
+ * @throws std::runtime_error if a port stays in use, or if a shutdown is requested.
+ */
+std::unique_ptr<ReservedPorts> reserve_ports(
+    const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler)
+{
+    const std::chrono::seconds timeout(65);  // Linux frees the port of a closed connection after a minute
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + timeout;
+
+    const urcl::UrDriverConfiguration defaults{};
+    auto reserved_ports = std::make_unique<ReservedPorts>();
+    for (const uint32_t port :
+         {defaults.reverse_port, defaults.script_sender_port, defaults.trajectory_port, defaults.script_command_port})
+    {
+        if (reserved_ports->try_to_reserve(port))
+            continue;
+
+        std::cout << "Port " << port << " is in use. Is another driver running on this computer? "
+                  << "'sudo ss -tanp' shows which program uses it. Waiting for up to " << timeout.count() << " s..."
+                  << std::endl;
+        while (!reserved_ports->try_to_reserve(port))
+        {
+            if (shutdown_signaler->should_shutdown())
+                throw std::runtime_error("Stopped while waiting for port " + std::to_string(port));
+            if (std::chrono::steady_clock::now() > deadline)
+                throw std::runtime_error("Port " + std::to_string(port) + " is still in use after " +
+                                         std::to_string(timeout.count()) + " s");
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    return reserved_ports;
+}
 }  // namespace
 
 class RobotDriverUR::Impl
@@ -60,6 +149,7 @@ public:
     std::shared_ptr<urcl::UrDriver> ur_driver_;
     std::unique_ptr<urcl::DashboardClient> dashboard_client_;
     std::shared_ptr<sas::URJointInformationManager> ur_joint_information_manager_;
+    std::unique_ptr<ReservedPorts> reserved_ports_;  // Until ur_driver_ listens on them
 
     Impl() {
 
@@ -71,6 +161,7 @@ RobotDriverUR::RobotDriverUR(const RobotDriverURConfiguration& configuration,
     : RobotDriver(shutdown_signaler), configuration_(configuration)
 {
     impl_ = std::make_unique<RobotDriverUR::Impl>();
+    impl_->reserved_ports_ = reserve_ports(shutdown_signaler);
     impl_->dashboard_client_ = std::make_unique<urcl::DashboardClient>(configuration_.ip);
     impl_->ur_joint_information_manager_ = std::make_shared<sas::URJointInformationManager>();
     joint_limits_ = configuration.joint_limits;
@@ -297,6 +388,7 @@ void RobotDriverUR::initialize()
     ur_driver_config.calibration_checksum = configuration_.calibration_checksum;
 
     impl_->ur_driver_ = std::make_shared<urcl::UrDriver>(ur_driver_config);
+    impl_->reserved_ports_.reset();
 
     fri_thread_ = std::thread(communication_thread_loop, impl_->ur_driver_, impl_->ur_joint_information_manager_,
                               shutdown_signaler_);
