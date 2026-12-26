@@ -24,6 +24,6 @@
 #include <marinholab/sas/core/sas_shutdown_signaler.hpp>
 void handleRobotProgramState(bool program_running);
 
-int communication_thread_loop(std::shared_ptr<urcl::UrDriver> ur_driver,
-                              std::shared_ptr<sas::URJointInformationManager> ur_joint_positions_manager,
-                              std::shared_ptr<marinholab::sas::core::ShutdownSignaler> shutdown_signaler);
+int communication_thread_loop(const std::shared_ptr<urcl::UrDriver>& ur_driver,
+                              const std::shared_ptr<sas::URJointInformationManager>& ur_joint_positions_manager,
+                              const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler);

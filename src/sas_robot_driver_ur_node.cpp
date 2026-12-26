@@ -33,12 +33,12 @@
 #include <thread>
 #include <dqrobotics/utils/DQ_Math.h>
 
-using namespace DQ_robotics;
-
 /*********************************************
  * SIGNAL HANDLER
  * *******************************************/
-#include <signal.h>
+#include <csignal>
+// The signal handler can only reach a global variable.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 static std::atomic_bool kill_this_process(false);
 void sig_int_handler(int)
 {
@@ -60,7 +60,7 @@ int main(int argc, char** argv)
     std::thread(
         [sigint]()
         {
-            int received;
+            int received = 0;
             sigwait(&sigint, &received);
             kill_this_process = true;
         })
@@ -139,14 +139,14 @@ int main(int argc, char** argv)
             [robot_driver_ur, &force_sensor_server, &raw_force_sensor_server, &temperature_server,
              &last_temperature_publish]()
             {
-                const DQ force(robot_driver_ur->get_tcp_force());
-                const DQ torque(robot_driver_ur->get_tcp_torque());
+                const DQ_robotics::DQ force(robot_driver_ur->get_tcp_force());
+                const DQ_robotics::DQ torque(robot_driver_ur->get_tcp_torque());
                 force_sensor_server.send_force_torque(force, torque);
 
                 if (robot_driver_ur->has_raw_ft_wrench())
                 {
-                    raw_force_sensor_server.send_force_torque(DQ(robot_driver_ur->get_raw_ft_force()),
-                                                              DQ(robot_driver_ur->get_raw_ft_torque()));
+                    raw_force_sensor_server.send_force_torque(DQ_robotics::DQ(robot_driver_ur->get_raw_ft_force()),
+                                                              DQ_robotics::DQ(robot_driver_ur->get_raw_ft_torque()));
                 }
 
                 const auto now = std::chrono::steady_clock::now();

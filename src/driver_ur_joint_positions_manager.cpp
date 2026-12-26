@@ -21,7 +21,7 @@
 
 void sas::URJointInformationManager::set_current_joint_positions(const urcl::vector6d_t& joint_positions)
 {
-    std::scoped_lock lock(mutex_current_joint_positions_);
+    const std::scoped_lock lock(mutex_current_joint_positions_);
     if (!is_current_joint_position_valid())
         current_joint_position_valid_ = true;
     current_joint_positions_ = joint_positions;
@@ -29,13 +29,13 @@ void sas::URJointInformationManager::set_current_joint_positions(const urcl::vec
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_joint_positions()
 {
-    std::scoped_lock lock(mutex_current_joint_positions_);
+    const std::scoped_lock lock(mutex_current_joint_positions_);
     return current_joint_positions_;
 }
 
 void sas::URJointInformationManager::set_target_joint_positions(const urcl::vector6d_t& joint_positions)
 {
-    std::scoped_lock lock(mutex_target_joint_positions_);
+    const std::scoped_lock lock(mutex_target_joint_positions_);
     if (!is_target_joint_position_valid())
         target_joint_position_valid_ = true;
     target_joint_positions_ = joint_positions;
@@ -43,13 +43,13 @@ void sas::URJointInformationManager::set_target_joint_positions(const urcl::vect
 
 urcl::vector6d_t sas::URJointInformationManager::get_target_joint_positions()
 {
-    std::scoped_lock lock(mutex_target_joint_positions_);
+    const std::scoped_lock lock(mutex_target_joint_positions_);
     return target_joint_positions_;
 }
 
 void sas::URJointInformationManager::set_current_joint_velocities(const urcl::vector6d_t& joint_velocities)
 {
-    std::scoped_lock lock(mutex_current_joint_velocities_);
+    const std::scoped_lock lock(mutex_current_joint_velocities_);
     if (!is_current_joint_velocity_valid())
         current_joint_velocity_valid_ = true;
     current_joint_velocities_ = joint_velocities;
@@ -57,13 +57,13 @@ void sas::URJointInformationManager::set_current_joint_velocities(const urcl::ve
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_joint_velocities()
 {
-    std::scoped_lock lock(mutex_current_joint_velocities_);
+    const std::scoped_lock lock(mutex_current_joint_velocities_);
     return current_joint_velocities_;
 }
 
 void sas::URJointInformationManager::set_current_tcp_force(const urcl::vector6d_t& tcp_force)
 {
-    std::scoped_lock lock(mutex_current_tcp_force_);
+    const std::scoped_lock lock(mutex_current_tcp_force_);
     if (!is_current_tcp_force_valid())
         current_tcp_force_valid_ = true;
     current_tcp_force_ = tcp_force;
@@ -71,13 +71,13 @@ void sas::URJointInformationManager::set_current_tcp_force(const urcl::vector6d_
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_tcp_force()
 {
-    std::scoped_lock lock(mutex_current_tcp_force_);
+    const std::scoped_lock lock(mutex_current_tcp_force_);
     return current_tcp_force_;
 }
 
 void sas::URJointInformationManager::set_current_joint_torques(const urcl::vector6d_t& joint_torques)
 {
-    std::scoped_lock lock(mutex_current_joint_torques_);
+    const std::scoped_lock lock(mutex_current_joint_torques_);
     if (!is_current_joint_torque_valid())
         current_joint_torque_valid_ = true;
     current_joint_torques_ = joint_torques;
@@ -85,14 +85,14 @@ void sas::URJointInformationManager::set_current_joint_torques(const urcl::vecto
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_joint_torques()
 {
-    std::scoped_lock lock(mutex_current_joint_torques_);
+    const std::scoped_lock lock(mutex_current_joint_torques_);
     return current_joint_torques_;
 }
 
 void sas::URJointInformationManager::set_current_temperatures(const double& tool_temperature,
                                                               const urcl::vector6d_t& joint_temperatures)
 {
-    std::scoped_lock lock(mutex_current_temperatures_);
+    const std::scoped_lock lock(mutex_current_temperatures_);
     if (!are_current_temperatures_valid())
         current_temperatures_valid_ = true;
     current_tool_temperature_ = tool_temperature;
@@ -101,19 +101,19 @@ void sas::URJointInformationManager::set_current_temperatures(const double& tool
 
 double sas::URJointInformationManager::get_current_tool_temperature()
 {
-    std::scoped_lock lock(mutex_current_temperatures_);
+    const std::scoped_lock lock(mutex_current_temperatures_);
     return current_tool_temperature_;
 }
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_joint_temperatures()
 {
-    std::scoped_lock lock(mutex_current_temperatures_);
+    const std::scoped_lock lock(mutex_current_temperatures_);
     return current_joint_temperatures_;
 }
 
 void sas::URJointInformationManager::set_current_raw_ft_wrench(const urcl::vector6d_t& raw_ft_wrench)
 {
-    std::scoped_lock lock(mutex_current_raw_ft_wrench_);
+    const std::scoped_lock lock(mutex_current_raw_ft_wrench_);
     if (!is_current_raw_ft_wrench_valid())
         current_raw_ft_wrench_valid_ = true;
     current_raw_ft_wrench_ = raw_ft_wrench;
@@ -121,6 +121,6 @@ void sas::URJointInformationManager::set_current_raw_ft_wrench(const urcl::vecto
 
 urcl::vector6d_t sas::URJointInformationManager::get_current_raw_ft_wrench()
 {
-    std::scoped_lock lock(mutex_current_raw_ft_wrench_);
+    const std::scoped_lock lock(mutex_current_raw_ft_wrench_);
     return current_raw_ft_wrench_;
 }

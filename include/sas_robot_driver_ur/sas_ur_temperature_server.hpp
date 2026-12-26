@@ -59,7 +59,7 @@ public:
      */
     void send_temperatures(const double& tool_temperature, const Eigen::VectorXd& joint_temperatures) const;
 
-    std::string get_topic_prefix() const;
+    [[nodiscard]] std::string get_topic_prefix() const;
 };
 
 }  // namespace sas

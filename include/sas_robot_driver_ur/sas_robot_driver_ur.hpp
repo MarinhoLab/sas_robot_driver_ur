@@ -79,7 +79,7 @@ private:
 public:
     RobotDriverUR(const RobotDriverUR&) = delete;
     RobotDriverUR() = delete;
-    ~RobotDriverUR();
+    ~RobotDriverUR() override;
 
     RobotDriverUR(const RobotDriverURConfiguration& configuration,
                   const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler);
@@ -125,7 +125,7 @@ public:
      * @brief Whether the raw F/T reading has been received (RTDE ft_raw_wrench in the
      * output recipe).
      */
-    bool has_raw_ft_wrench() const;
+    [[nodiscard]] bool has_raw_ft_wrench() const;
 
     /**
      * @brief Get the flange F/T sensor's raw force (RTDE ft_raw_wrench), before the
@@ -133,20 +133,20 @@ public:
      * @return Vector3d [Fx, Fy, Fz] in N.
      * @throws std::runtime_error while no raw reading has been received.
      */
-    Eigen::VectorXd get_raw_ft_force() const;
+    [[nodiscard]] Eigen::VectorXd get_raw_ft_force() const;
 
     /**
      * @brief Get the flange F/T sensor's raw torque (RTDE ft_raw_wrench), as get_raw_ft_force().
      * @return Vector3d [Mx, My, Mz] in Nm.
      * @throws std::runtime_error while no raw reading has been received.
      */
-    Eigen::VectorXd get_raw_ft_torque() const;
+    [[nodiscard]] Eigen::VectorXd get_raw_ft_torque() const;
 
     /**
      * @brief Whether temperatures have been received (RTDE tool_temperature and
      * joint_temperatures, both in the output recipe).
      */
-    bool has_temperatures() const;
+    [[nodiscard]] bool has_temperatures() const;
 
     /**
      * @brief Get the temperature of the tool flange, where the e-Series force/torque
@@ -154,14 +154,14 @@ public:
      * @return The temperature in degrees Celsius.
      * @throws std::runtime_error while no temperature has been received.
      */
-    double get_tool_temperature() const;
+    [[nodiscard]] double get_tool_temperature() const;
 
     /**
      * @brief Get the temperature of each joint (RTDE joint_temperatures).
      * @return Vector with the six joint temperatures in degrees Celsius, base to wrist 3.
      * @throws std::runtime_error while no temperature has been received.
      */
-    Eigen::VectorXd get_joint_temperatures() const;
+    [[nodiscard]] Eigen::VectorXd get_joint_temperatures() const;
 
     void connect() override;
     void disconnect() override;
