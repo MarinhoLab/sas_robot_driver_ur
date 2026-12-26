@@ -29,14 +29,16 @@
 #include <memory>
 #include <thread>
 
+#include <cmath>
+#include <ur_client_library/types.h>
 #include <ur_client_library/ur/dashboard_client.h>
 #include <ur_client_library/ur/ur_driver.h>
-#include <ur_client_library/types.h>
 
 #include <marinholab/sas/core/sas_shutdown_signaler.hpp>
 
 #include "driver_ur_joint_positions_manager.hpp"
 
+// NOLINTNEXTLINE(google-build-using-namespace)
 using namespace urcl;
 
 // We need a callback function to register. See UrDriver's parameters for details.
@@ -47,9 +49,9 @@ void handleRobotProgramState(bool)
     //July 22nd 2024, verifying if this print is the reason why the robot loses realtime capabilities after being restarted.
 }
 
-int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
-                              std::shared_ptr<sas::URJointInformationManager> ur_joint_information_manager,
-                              std::shared_ptr<marinholab::sas::core::ShutdownSignaler> shutdown_signaler)
+int communication_thread_loop(const std::shared_ptr<UrDriver>& ur_driver,
+                              const std::shared_ptr<sas::URJointInformationManager>& ur_joint_information_manager,
+                              const std::shared_ptr<marinholab::sas::core::ShutdownSignaler>& shutdown_signaler)
 {
     //Murilo: despite the many modifications, I've left the original comments from the example, hoping that they might be useful in the future.
 
@@ -80,7 +82,8 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                 if (!data_pkg.getData("actual_q", joint_positions))
                 {
                     // This throwing should never happen unless misconfigured
-                    std::string error_msg = "Did not find 'actual_q' in data sent from robot. This should not happen!";
+                    const std::string error_msg =
+                        "Did not find 'actual_q' in data sent from robot. This should not happen!";
                     throw std::runtime_error(error_msg);
                 }
 
@@ -89,7 +92,8 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                 if (!data_pkg.getData("actual_qd", joint_velocities))
                 {
                     // This throwing should never happen unless misconfigured
-                    std::string error_msg = "Did not find 'actual_qd' in data sent from robot. This should not happen!";
+                    const std::string error_msg =
+                        "Did not find 'actual_qd' in data sent from robot. This should not happen!";
                     throw std::runtime_error(error_msg);
                 }
 
@@ -99,7 +103,7 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                 if (!data_pkg.getData("actual_TCP_force", tcp_force))
                 {
                     // This throwing should never happen unless misconfigured
-                    std::string error_msg =
+                    const std::string error_msg =
                         "Did not find 'actual_TCP_force' in data sent from robot. This should not happen!";
                     throw std::runtime_error(error_msg);
                 }
@@ -130,7 +134,7 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                 // Temperatures (degrees Celsius) of the tool flange, where the e-Series
                 // force/torque sensor sits, and of the six joints. Optional, as the torques:
                 // an output recipe without them leaves the temperatures invalid.
-                double tool_temperature;
+                double tool_temperature = NAN;
                 vector6d_t joint_temperatures;
                 if (data_pkg.getData("tool_temperature", tool_temperature) &&
                     data_pkg.getData("joint_temperatures", joint_temperatures))
@@ -145,11 +149,11 @@ int communication_thread_loop(std::shared_ptr<UrDriver> ur_driver,
                     // reliable on non-realtime systems. Use with caution in productive applications.
                     // Murilo: This will run on a realtime system, so I've removed it, i.e., it defaults to 20ms
                     // The target joint positions is obtained from the thread-safe object
-                    bool ret = ur_driver->writeJointCommand(ur_joint_information_manager->get_target_joint_positions(),
-                                                            comm::ControlMode::MODE_SERVOJ);
+                    const bool ret = ur_driver->writeJointCommand(
+                        ur_joint_information_manager->get_target_joint_positions(), comm::ControlMode::MODE_SERVOJ);
                     if (!ret)
                     {
-                        std::string error_msg = "Could not send joint command. Is the robot in remote control?";
+                        const std::string error_msg = "Could not send joint command. Is the robot in remote control?";
                         throw std::runtime_error(error_msg);
                     }
                 }

@@ -150,6 +150,7 @@ std::unique_ptr<ReservedPorts> reserve_ports(
     const urcl::UrDriverConfiguration defaults{};
     auto reserved_ports = std::make_unique<ReservedPorts>();
 
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     const auto wait_until = [&](const std::function<bool()>& try_to_get, const std::string& message,
                                 const std::string& what, const std::string& error)
     {
@@ -241,9 +242,7 @@ public:
     std::shared_ptr<sas::URJointInformationManager> ur_joint_information_manager_;
     std::unique_ptr<ReservedPorts> reserved_ports_;  // Until ur_driver_ listens on them
 
-    Impl() {
-
-    };
+    Impl() = default;
 };
 
 RobotDriverUR::RobotDriverUR(const RobotDriverURConfiguration& configuration,
@@ -257,13 +256,13 @@ RobotDriverUR::RobotDriverUR(const RobotDriverURConfiguration& configuration,
     joint_limits_ = configuration.joint_limits;
 }
 
-RobotDriverUR::~RobotDriverUR() {}
+RobotDriverUR::~RobotDriverUR() = default;
 
 Eigen::VectorXd RobotDriverUR::get_joint_positions()
 {
     //The UR libraries use std::array and it's more efficient to keep conversion functions out of the realtime loop, hence, here.
     auto std_array = impl_->ur_joint_information_manager_->get_current_joint_positions();
-    std::vector<double> std_vector(std_array.begin(), std_array.end());
+    const std::vector<double> std_vector(std_array.begin(), std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -272,7 +271,7 @@ void RobotDriverUR::set_target_joint_positions(const Eigen::VectorXd& desired_jo
     if (desired_joint_positions_rad.size() != 6)
         throw std::runtime_error("Incorrect vector size in RobotDriverUR::set_target_joint_positions");
 
-    urcl::vector6d_t std_array{
+    const urcl::vector6d_t std_array{
         desired_joint_positions_rad(0), desired_joint_positions_rad(1), desired_joint_positions_rad(2),
         desired_joint_positions_rad(3), desired_joint_positions_rad(4), desired_joint_positions_rad(5),
     };
@@ -282,7 +281,7 @@ void RobotDriverUR::set_target_joint_positions(const Eigen::VectorXd& desired_jo
 Eigen::VectorXd RobotDriverUR::get_joint_velocities()
 {
     auto std_array = impl_->ur_joint_information_manager_->get_current_joint_velocities();
-    std::vector<double> std_vector(std_array.begin(), std_array.end());
+    const std::vector<double> std_vector(std_array.begin(), std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -293,7 +292,7 @@ Eigen::VectorXd RobotDriverUR::get_joint_torques()
             "No joint torques received yet. Is 'actual_current_as_torque' in the RTDE output recipe and the robot "
             "firmware recent enough to provide it?");
     auto std_array = impl_->ur_joint_information_manager_->get_current_joint_torques();
-    std::vector<double> std_vector(std_array.begin(), std_array.end());
+    const std::vector<double> std_vector(std_array.begin(), std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -307,7 +306,7 @@ Eigen::VectorXd RobotDriverUR::get_raw_ft_force() const
     if (!has_raw_ft_wrench())
         throw std::runtime_error("No raw F/T reading received yet. Is 'ft_raw_wrench' in the RTDE output recipe?");
     auto std_array = impl_->ur_joint_information_manager_->get_current_raw_ft_wrench();
-    std::vector<double> std_vector(std_array.begin(), std_array.begin() + 3);
+    const std::vector<double> std_vector(std_array.begin(), std_array.begin() + 3);
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -316,7 +315,7 @@ Eigen::VectorXd RobotDriverUR::get_raw_ft_torque() const
     if (!has_raw_ft_wrench())
         throw std::runtime_error("No raw F/T reading received yet. Is 'ft_raw_wrench' in the RTDE output recipe?");
     auto std_array = impl_->ur_joint_information_manager_->get_current_raw_ft_wrench();
-    std::vector<double> std_vector(std_array.begin() + 3, std_array.end());
+    const std::vector<double> std_vector(std_array.begin() + 3, std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -339,7 +338,7 @@ Eigen::VectorXd RobotDriverUR::get_joint_temperatures() const
         throw std::runtime_error(
             "No temperatures received yet. Are 'tool_temperature' and 'joint_temperatures' in the RTDE output recipe?");
     auto std_array = impl_->ur_joint_information_manager_->get_current_joint_temperatures();
-    std::vector<double> std_vector(std_array.begin(), std_array.end());
+    const std::vector<double> std_vector(std_array.begin(), std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -347,14 +346,14 @@ Eigen::VectorXd RobotDriverUR::get_tcp_force()
 {
     //The UR libraries use std::array and it's more efficient to keep conversion functions out of the realtime loop, hence, here.
     auto std_array = impl_->ur_joint_information_manager_->get_current_tcp_force();
-    std::vector<double> std_vector(std_array.begin(), std_array.begin() + 3);
+    const std::vector<double> std_vector(std_array.begin(), std_array.begin() + 3);
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
 Eigen::VectorXd RobotDriverUR::get_tcp_torque()
 {
     auto std_array = impl_->ur_joint_information_manager_->get_current_tcp_force();
-    std::vector<double> std_vector(std_array.begin() + 3, std_array.end());
+    const std::vector<double> std_vector(std_array.begin() + 3, std_array.end());
     return sas::std_vector_double_to_vectorxd(std_vector);
 }
 
@@ -431,6 +430,7 @@ void RobotDriverUR::initialize()
             // same, but nothing can stop it for up to 5 minutes.
             const std::chrono::steady_clock::time_point deadline =
                 std::chrono::steady_clock::now() + std::chrono::minutes(5);
+            // NOLINTNEXTLINE(cppcoreguidelines-avoid-do-while): the command goes out before the first check.
             do
             {
                 throw_if_stopped(shutdown_signaler_, "turning the robot on");

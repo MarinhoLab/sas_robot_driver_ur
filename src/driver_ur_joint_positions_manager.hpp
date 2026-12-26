@@ -28,6 +28,8 @@
 
 namespace sas
 {
+// Each value is next to its flag and its mutex.
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 class URJointInformationManager
 {
 private:
@@ -67,7 +69,7 @@ public:
     void set_target_joint_positions(const urcl::vector6d_t& joint_positions);
     urcl::vector6d_t get_target_joint_positions();
 
-    void set_current_joint_velocities(const urcl::vector6d_t& joint_positions);
+    void set_current_joint_velocities(const urcl::vector6d_t& joint_velocities);
     urcl::vector6d_t get_current_joint_velocities();
 
     void set_current_tcp_force(const urcl::vector6d_t& tcp_force);

@@ -23,8 +23,6 @@
 # ################################################################*/
 #include "sas_robot_driver_ur/sas_ur_temperature_client.hpp"
 
-using std::placeholders::_1;
-
 namespace sas
 {
 
@@ -41,10 +39,10 @@ URTemperatureClient::URTemperatureClient(const std::shared_ptr<rclcpp::Node>& no
     RCLCPP_INFO_STREAM(node_->get_logger(), "::Initializing " + get_class_name() + " with prefix " + topic_prefix_);
     subscriber_tool_temperature_ = node->create_subscription<sensor_msgs::msg::Temperature>(
         topic_prefix_ + "/get/tool_temperature", 1,
-        std::bind(&URTemperatureClient::_callback_tool_temperature, this, _1));
+        [this](const sensor_msgs::msg::Temperature& msg) { _callback_tool_temperature(msg); });
     subscriber_joint_temperatures_ = node->create_subscription<std_msgs::msg::Float64MultiArray>(
         topic_prefix_ + "/get/joint_temperatures", 1,
-        std::bind(&URTemperatureClient::_callback_joint_temperatures, this, _1));
+        [this](const std_msgs::msg::Float64MultiArray& msg) { _callback_joint_temperatures(msg); });
 }
 
 void URTemperatureClient::_update_enabled()
@@ -60,7 +58,7 @@ void URTemperatureClient::_update_enabled()
 void URTemperatureClient::_callback_tool_temperature(const sensor_msgs::msg::Temperature& msg)
 {
     {
-        std::scoped_lock lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         tool_temperature_ = msg.temperature;
     }
     tool_received_ = true;
@@ -70,7 +68,7 @@ void URTemperatureClient::_callback_tool_temperature(const sensor_msgs::msg::Tem
 void URTemperatureClient::_callback_joint_temperatures(const std_msgs::msg::Float64MultiArray& msg)
 {
     {
-        std::scoped_lock lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         joint_temperatures_ =
             Eigen::Map<const Eigen::VectorXd>(msg.data.data(), static_cast<Eigen::Index>(msg.data.size()));
     }
@@ -87,7 +85,7 @@ double URTemperatureClient::get_tool_temperature() const
 {
     if (!tool_received_)
         throw std::runtime_error(get_class_name() + "::get_tool_temperature() before the first reading.");
-    std::scoped_lock lock(mutex_);
+    const std::scoped_lock lock(mutex_);
     return tool_temperature_;
 }
 
@@ -95,7 +93,7 @@ Eigen::VectorXd URTemperatureClient::get_joint_temperatures() const
 {
     if (!joints_received_)
         throw std::runtime_error(get_class_name() + "::get_joint_temperatures() before the first reading.");
-    std::scoped_lock lock(mutex_);
+    const std::scoped_lock lock(mutex_);
     return joint_temperatures_;
 }
 
